@@ -42,10 +42,11 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .reftable .name[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
 .reftable .name b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .reftable .info{white-space:pre-line;width:max-content;max-width:min(300px,70vw);margin:auto;word-break:keep-all;overflow-wrap:anywhere}
-.one{display:flex;align-items:center;gap:8px;width:max-content;min-height:36px;margin:-4px 0 4px;padding-right:12px;font-size:14px;cursor:pointer}
+.one{display:flex;align-items:center;gap:8px;width:max-content;min-height:36px;margin:-4px 0 4px;white-space:nowrap;font-size:14px;cursor:pointer}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-#clear{min-height:34px;margin:-4px 0 4px;padding:0 12px;font-size:13px}
-#clear[hidden]{display:none}
+.wipes{display:flex;gap:6px;margin:-4px 0 4px}
+.wipes .btn{min-height:34px;padding:0 9px;font-size:13px;white-space:nowrap}
+.wipes [hidden]{display:none}
 .one input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 @media (min-width:820px){.pick{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,64px)}.find{max-width:560px}}
@@ -53,6 +54,15 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .who[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .who span{display:block;font-size:12px;line-height:1.3;padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who.done>span{background:#12833c;color:#fff;font-weight:600}
+.who.lacking>span{background:#b3261e;color:#fff;font-weight:600}
+.pick.marking{outline:2px dashed var(--bad);outline-offset:1px;border-radius:6px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0 6px}
+.line .status{flex:1;min-width:0;margin:0}
+.line .btn{flex:none;min-height:32px;padding:0 9px;font-size:13px;white-space:nowrap}
+.line .btn.on{background:#b3261e;border-color:#b3261e;color:#fff}
+.line [hidden]{display:none}
+.only .line{margin:0}
+.name .lack{color:var(--bad);font-weight:700;padding-bottom:0}
 .who b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .face{display:grid;place-items:center;height:56px;font-size:22px;font-weight:700;overflow:hidden;background:var(--bg,var(--paper))}
 .face img{width:100%;height:100%;object-fit:contain;display:block}
@@ -77,7 +87,7 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .game .face img{object-fit:cover}
 .game strong{display:block;padding:10px 12px 0;font-size:17px}
 .game small{display:block;padding:0 12px;color:var(--dim);font-size:13px}
-.only .top,.only #chooser,.only #refbar,.only .status:not(.warn){display:none}
+.only .line .btn,.only .top,.only #chooser,.only #refbar,.only .status:not(.warn){display:none}
 .only .bar{padding:0;border:0}
 .small table{zoom:.8}
 .opt{display:flex;gap:10px;align-items:center;min-height:44px}
@@ -192,7 +202,7 @@ function save(k, v) {
   try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; }
   catch (e) { alert("브라우저 저장 공간이 부족하거나 막혀 있어서 저장하지 못했어요."); return false; }
 }
-let undoPick = null;   // 모두 빼기 직전의 고른 목록
+let undoPick = null, undoChecks = null;   // 모두 빼기·체크 초기화 직전의 내용
 let user, picked, solo, data, art, sheetId;
 const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
 const emptyArt = { colors: {}, fills: {} };
@@ -201,9 +211,9 @@ let state = {};
 function useGame(g) {
   if (GAME) flushMemo();
   GAME = g; KEY = "ijalki:" + g.id + ":";
-  user = Object.assign({ checks: {}, notes: {}, images: {} }, load("user", {}));
+  user = Object.assign({ checks: {}, notes: {}, images: {}, none: {} }, load("user", {}));   // none: 미보유로 표시한 캐릭터
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
-  solo = load("solo", ""); undoPick = null; oldMany();
+  solo = load("solo", ""); undoPick = undoChecks = null; oldMany();
   data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
   art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 배경색과, 구글이 비워 보내는 칸
   sheetId = load("sheetId", "") || g.sheetId;        // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
@@ -604,16 +614,33 @@ function shown() {
   return n ? [n] : [];
 }
 function toggle(name) {
+  if (state.marking) { if (user.none[name]) delete user.none[name]; else user.none[name] = 1; save("user", user); drawTable(); return; }
+  undoPick = null;
   if (view.one) { solo = name; save("solo", solo); }
-  else { picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name); save("picked", picked); undoPick = null; }
+  else { picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name); save("picked", picked); }
   drawPick(); if (view.one) $("pane").scrollTo(0, 0); drawTable();
 }
 /* 고른 캐릭터를 모두 빼고, 다른 캐릭터를 누르기 전까지는 같은 버튼으로 되돌립니다. */
 function clearPick() {
-  if (undoPick) { picked = undoPick; undoPick = null; } else { undoPick = picked; picked = []; }
-  save("picked", picked); drawPick(); $("pane").scrollTo(0, 0); drawTable();
+  if (undoPick) { [picked, solo] = undoPick; undoPick = null; } else { undoPick = [picked, solo]; picked = []; solo = ""; }
+  save("picked", picked); save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable();
 }
-/* 체크가 다 된 캐릭터는 위 목록의 이름 칸을 초록으로 칠합니다(지금 보고 있는 탭 기준). */
+/* 지금 게임의 체크를 모두 풉니다. 새로 체크하거나 게임을 나가기 전까지는 같은 버튼으로 되돌립니다. */
+function resetChecks() {
+  if (undoChecks) { user.checks = undoChecks; undoChecks = null; } else { undoChecks = user.checks; user.checks = {}; }
+  save("user", user); drawTable(); drawClear();
+}
+function drawClear() {
+  const out = $("clear"), wipe = $("wipe"); if (!out || !wipe) return;
+  out.hidden = !(picked.length || undoPick); out.textContent = undoPick ? "되돌리기" : "모두 빼기 (" + picked.length + "명)";
+  wipe.hidden = !(undoChecks || Object.keys(user.checks).length); wipe.textContent = undoChecks ? "체크 되돌리기" : "체크 초기화";
+}
+/* 미보유 고르기를 켜면, 위 목록을 누를 때 고르는 대신 미보유 표시만 바뀝니다. */
+function drawLack() {
+  const b = $("lack"); b.textContent = state.marking ? "고르기 끝" : "미보유 고르기"; b.classList.toggle("on", !!state.marking);
+  $("pick").classList.toggle("marking", !!state.marking);
+}
+/* 체크가 다 된 캐릭터는 위 목록의 이름 칸을 초록으로(지금 보고 있는 탭 기준), 미보유는 빨강으로 칠합니다. */
 function isFull(tab, name) {
   const c = tab && tab.chars && tab.chars.find(v => v.name === name); if (!c) return false;
   const [n, all] = progress(tab, c).split("/").map(Number); return all > 0 && n === all;
@@ -621,8 +648,8 @@ function isFull(tab, name) {
 function markDone() {
   const tab = data && data.tabs[state.tab]; if (!tab) return;
   document.querySelectorAll("#pick .who").forEach(b => {
-    const on = isFull(tab, b.dataset.name); b.classList.toggle("done", on);
-    if (on) b.setAttribute("aria-description", "모두 체크함"); else b.removeAttribute("aria-description");
+    const no = !!user.none[b.dataset.name], on = !no && isFull(tab, b.dataset.name); b.classList.toggle("done", on); b.classList.toggle("lacking", no);
+    if (on || no) b.setAttribute("aria-description", no ? "미보유" : "모두 체크함"); else b.removeAttribute("aria-description");
   });
 }
 /* 예전 방식이 따로 치워 둔 목록이 있으면 고른 목록으로 되돌립니다. */
@@ -637,13 +664,13 @@ function buildShell() {
     el("div", { class: "bar" },
       el("div", { class: "top" }, el("button", { class: "btn home", onclick: goHome }, "← 게임"), el("h1", {}, GAME.title),
         el("button", { class: "btn", "aria-label": "새로고침", onclick: e => newest(e.currentTarget) }, "↻"), el("button", { class: "btn", onclick: openSettings }, "설정")),
-      el("p", { id: "status", class: "status", role: "status" }),
+      el("div", { class: "line" }, el("p", { id: "status", class: "status", role: "status" }), el("button", { id: "lack", class: "btn", onclick: () => { state.marking = !state.marking; drawLack(); } }, "미보유 고르기")),
         el("p", { id: "artNote", class: "status art" }),
       el("div", { id: "chooser" },
         el("div", { class: "find" },
           el("input", { class: "fld", type: "search", placeholder: "이름 검색", "aria-label": "캐릭터 이름 검색", oninput: e => { state.q = e.target.value; drawPick(); } }),
           opt("포지션", "role", "role"), opt("속성", "el", "elem")),
-        el("div", { class: "row" }, el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"), el("button", { id: "clear", class: "btn", hidden: true, onclick: clearPick })),
+        el("div", { class: "row" }, el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"), el("div", { class: "wipes" }, el("button", { id: "clear", class: "btn", hidden: true, onclick: clearPick }), el("button", { id: "wipe", class: "btn", hidden: true, onclick: resetChecks }))),
         el("div", { id: "pick", class: "pick", role: "group", "aria-label": "캐릭터 고르기" })),
       el("div", { id: "refbar", class: "find ref", hidden: true },
         el("input", { class: "fld", type: "search", placeholder: "이름·효과 검색", "aria-label": "이름이나 효과 검색", oninput: e => { state.rq = e.target.value; drawTable(); } }),
@@ -679,8 +706,7 @@ function drawPick() {
   }));
   if (!list.length) box.append(el("span", {}, "없음"));
   box.scrollLeft = x; markDone();
-  const out = $("clear"); out.hidden = !!view.one || !(picked.length || undoPick);
-  out.textContent = undoPick ? "되돌리기" : "모두 빼기 (" + picked.length + "명)";
+  drawClear();
 }
 /* 지금 몇 번째를 보고 있는지와 전체 수(2/5). 맨 위에서는 화면 위쪽, 맨 아래에서는 화면 아래쪽을 기준으로 삼아 번호를 건너뛰지 않습니다. */
 function showWhere() {
@@ -722,7 +748,7 @@ function drawTable() {
       const b = body.querySelector(".name"); if (b) b.setAttribute("aria-label", name + (body.classList.contains("full") ? " 모두 체크함," : "") + " 메모와 이미지");
     };
     showCount();
-    const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), about ? el("small", { class: "about" }, about) : null, count));
+    const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), user.none[name] ? el("small", { class: "lack" }, "미보유") : null, about ? el("small", { class: "about" }, about) : null, count));
     const noteRow = el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, !extra ? null : extra.length > 70 || extra.split("\n").length > 3 ? folding(has.join(" · "), extra, GAME.id + "|" + tab.name + "|" + name) : extra, memoBox(name, showCount))));
     if (!rows.length) {
       body.append(el("tr", {}, th, el("td", { colSpan: show.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
@@ -748,7 +774,7 @@ function drawTable() {
             const on = user.checks[id] !== v;
             if (on) user.checks[id] = v; else delete user.checks[id];
             if (note) note.remove();
-            e.currentTarget.setAttribute("aria-pressed", String(on)); save("user", user); showCount(); markDone();
+            e.currentTarget.setAttribute("aria-pressed", String(on)); undoChecks = null; save("user", user); showCount(); markDone(); drawClear();
           } }, el("span", {}, v, note)));
         }
         tr.append(td);
@@ -828,7 +854,7 @@ function drawTabs() {
   if (!data) return;
   const tabs = [...data.tabs, ...(data.refs || [])];
   if (state.tab >= tabs.length) state.tab = 0;
-  const ref = refOf(); $("chooser").hidden = !!ref; $("refbar").hidden = !ref;
+  const ref = refOf(); $("chooser").hidden = $("lack").hidden = !!ref; $("refbar").hidden = !ref;
   $("app").classList.toggle("only", view.fold); $("app").classList.toggle("small", view.small);
   $("tabs").replaceChildren(...tabs.map((t, i) => el("button", { role: "tab", "aria-selected": String(i === state.tab), onclick: () => { if (memoBusy()) document.activeElement.blur(); if (state.tab !== i) $("pane").scrollTo(0, 0); state.tab = i; drawTabs(); drawTable(); if (refOf()) getRefPics(GAME, refOf()); } }, t.name)),
     el("button", { class: "fold", "aria-pressed": String(view.fold), onclick: () => { view.fold = !view.fold; saveView(); drawTabs(); } }, view.fold ? (ref ? "검색 보기" : "캐릭터 보기") : "시트만 보기"));
@@ -1030,12 +1056,12 @@ function checkButtons(name) {
   const run = on => {
     if (kept) { kept.forEach(([id, v]) => put(id, v)); kept = null; }
     else { kept = cells.map(([id]) => [id, user.checks[id]]); cells.forEach(([id, v]) => put(id, on ? v : undefined)); }
-    save("user", user); drawTable(); draw(); const b = box.querySelector("button"); if (b) b.focus();
+    undoChecks = null; save("user", user); drawTable(); drawClear(); draw(); const b = box.querySelector("button"); if (b) b.focus();
   };
   const draw = () => {
-    const left = cells.filter(([id, v]) => user.checks[id] !== v).length, had = cells.filter(([id]) => user.checks[id] !== undefined).length;
+    const had = cells.filter(([id]) => user.checks[id] !== undefined).length;
     const make = (label, on) => el("button", { class: "btn", onclick: () => run(on) }, label);
-    box.replaceChildren(...(kept ? [make("되돌리기")] : [left ? make("모두 체크 (" + (left < cells.length ? "남은 " : "") + left + "개)", true) : null, had ? make("체크 모두 해제 (" + had + "개)", false) : null].filter(Boolean)));
+    box.replaceChildren(...(kept ? [make("되돌리기")] : had ? [make("체크 모두 해제 (" + had + "개)", false)] : cells.length ? [make("모두 체크 (" + cells.length + "개)", true)] : []));
   };
   draw(); return box;
 }
@@ -1115,7 +1141,7 @@ $("pickBackup").onchange = async e => {
     if (!confirm(list.map(g => g.name).join(", ") + "의 체크·메모·이미지를 백업 내용으로 바꿀까요?")) return;
     for (const g of list) {
       const next = {}, from = games[g.id];
-      for (const k of ["checks", "notes", "images"]) next[k] = Object.assign({}, from.user[k]);
+      for (const k of ["checks", "notes", "images", "none"]) next[k] = Object.assign({}, from.user[k]);
       for (const k in next.images) if (!/^data:image\//.test(next.images[k])) delete next.images[k];
       localStorage.setItem("ijalki:" + g.id + ":user", JSON.stringify(next));
       localStorage.removeItem("ijalki:" + g.id + ":many");
