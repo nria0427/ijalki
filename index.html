@@ -1070,7 +1070,9 @@ function wikiView(opts) {
       c.block.classList.add("k-block");
       const imgs = [...c.table.querySelectorAll("img")]; c.pic = imgs.map(real).find(Boolean) || "";
       // 표 안의 링크를 눌러 다른 위키 문서로 넘어가지 않게 합니다.
-      const one = c.one = make("div", "k-one"); one.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); }, true);
+      const one = c.one = make("div", "k-one"); let down = 0; one.addEventListener("pointerdown", () => { down = Date.now(); }, true);
+      // 톡 누르면 목록을 접고 펼칩니다. 길게 눌러 글자를 고를 때는 그대로 둡니다.
+      one.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); if (Date.now() - down < 450 && !String(getSelection())) settle(!fold); }, true);
     });
     function toggle(c) { state.picked = state.picked[0] === c.id ? [] : [c.id]; save(); drawPick(); drawPane(); }
     function drawPick() {
@@ -1090,7 +1092,7 @@ function wikiView(opts) {
         if (c.block.parentElement !== c.one) c.one.append(c.block);
         c.table.querySelectorAll("img").forEach(i => { const r = real(i); if (r && i.src !== r && !/^(https?:)?\/\/\S+\.(png|jpe?g|webp|avif|gif)/i.test(i.getAttribute("src") || "")) i.src = r; });
       });
-      const foot = make("p", "k-foot", "출처: 아카라이브 명조 채널 위키 ‘이정도면 잘키웠다표’ (CC BY-SA 4.0). 목록 아래의 손잡이를 밀거나 누르면 목록이 접히고 펼쳐져요.");
+      const foot = make("p", "k-foot", "출처: 아카라이브 명조 채널 위키 ‘이정도면 잘키웠다표’ (CC BY-SA 4.0). 표나 손잡이를 누르면 목록이 접히고 펼쳐져요. 손잡이는 밀어도 돼요.");
       pane.replaceChildren(...(list.length ? list.map(c => c.one) : [make("p", "k-empty", "위에서 캐릭터를 누르면 그 캐릭터의 이잘키만 여기에 나와요.")]), foot); nameGrip();
       paint();
     }
