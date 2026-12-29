@@ -550,11 +550,9 @@ async function pdfPics(g, id, ref, names) {
   if (!r.ok) throw new Error(String(r.status));
   const buf = new Uint8Array(await r.arrayBuffer()); let s = "";
   for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
-  const near = (w, n) => { const i = s.indexOf(w); return " ‖" + w + "@" + i + ": " + (i < 0 ? "" : s.slice(Math.max(0, i - 60), i + n).replace(/[^ -~]/g, "·")); };
-  window.pdfInfo = s.length + near("%PDF", 260) + near("obj", 200) + near("/Image", 260) + near("/Catalog", 100) + near("startxref", 40) + near("/Encrypt", 60);
   const objs = {}, re = /(\d+)\s+\d+\s+obj(?![a-z])/g; let m;
   while ((m = re.exec(s))) {
-    const from = re.lastIndex, end = s.indexOf("endobj", from), st = s.indexOf("stream", from), has = st >= 0 && (end < 0 || st < end), dict = s.slice(from, has ? st : end < 0 ? undefined : end), o = { dict };
+    const from = re.lastIndex, end = s.indexOf("endobj", from), st = s.indexOf("stream", from), has = st >= 0 && (end < 0 || st < end), dict = s.slice(from, has ? st : end < 0 ? undefined : end).replace(/\s+/g, " "), o = { dict };
     if (has) {
       let at = st + 6; if (s[at] === "\r") at++; if (s[at] === "\n") at++;
       const len = /\/Length (\d+)(?! \d+ R)/.exec(dict); o.at = at; o.len = len ? +len[1] : s.indexOf("endstream", at) - at; re.lastIndex = at + o.len;
@@ -592,20 +590,21 @@ async function pdfPics(g, id, ref, names) {
   const cat = Object.values(objs).find(o => /\/Type\s*\/Catalog\b/.test(o.dict)); if (!cat) throw new Error("PDF 모양이 다름 " + s.slice(0, 8) + " " + Object.keys(objs).length);
   walk(/\/Pages (\d+) 0 R/.exec(cat.dict)[1], "");
   const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+  const num = (d, k) => +(new RegExp("/" + k + " (\\d+)").exec(d) || [0, 0])[1];
   const draws = [];
   const run = async (o, res, base, page, deep) => {
     const xo = {}; for (const x of part(res, "XObject").matchAll(/\/([^\s/<>\[\]]+)\s+(\d+) 0 R/g)) xo[x[1]] = x[2];
     const text = new TextDecoder("latin1").decode(/FlateDecode/.test(o.dict) ? await flate(o) : raw(o)), stack = []; let ctm = base;
     for (const x of text.matchAll(/(?:^|\s)(?:(q)|(Q)|((?:[-+.\d]+\s+){6})cm|\/(\S+)\s+Do)(?=\s|$)/g)) {
       if (x[1]) stack.push(ctm); else if (x[2]) ctm = stack.pop() || base; else if (x[3]) ctm = mul(x[3].trim().split(/\s+/).map(Number), ctm);
-      else { const t = objs[xo[x[4]]]; if (!t) continue; if (/\/Subtype\s*\/Image\b/.test(t.dict)) draws.push({ o: t, page, y: ctm[5] + ctm[3] / 2 }); else if (deep < 4) await run(t, part(t.dict, "Resources") || res, ctm, page, deep + 1); }
+      else { const t = objs[xo[x[4]]]; if (!t) continue; if (/\/Subtype\s*\/Image\b/.test(t.dict)) draws.push({ o: t, page, x: ctm[4] + ctm[0] / 2, y: ctm[5] + ctm[3] / 2, id: xo[x[4]], w: ctm[0], h: ctm[3] }); else if (deep < 4) await run(t, part(t.dict, "Resources") || res, ctm, page, deep + 1); }
     }
   };
   for (const [i, p] of pages.entries()) for (const c of refs(/\/Contents\s*(\[[^\]]*\]|\d+ 0 R)/.exec(p.o.dict)[1])) await run(objs[c], p.res, [1, 0, 0, 1, 0, 0], i, 0);
   draws.sort((a, b) => a.page - b.page || b.y - a.y);
+  window.pdfInfo = pages.length + "쪽 " + names.length + "개 / " + draws.map(d => [d.page, d.id, d.x | 0, d.y | 0, d.w | 0, d.h | 0, num(d.o.dict, "Width"), num(d.o.dict, "Height")].join(",")).join(" ");
   let list = draws; if (list.length !== names.length && list.length) list = draws.filter(d => d.o !== draws[0].o);
   if (list.length !== names.length) throw new Error("그림 " + list.length + "개, 이름 " + names.length + "개");
-  const num = (d, k) => +(new RegExp("/" + k + " (\\d+)").exec(d) || [0, 0])[1];
   const pixels = async o => {   // 흑백이나 색 값을 RGBA로
     const w = num(o.dict, "Width"), h = num(o.dict, "Height"), cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d");
     if (/DCTDecode/.test(o.dict)) { const u = URL.createObjectURL(new Blob([raw(o)], { type: "image/jpeg" })), i = new Image(); i.src = u; await i.decode(); c.drawImage(i, 0, 0, w, h); URL.revokeObjectURL(u); return { cv, c, w, h }; }
