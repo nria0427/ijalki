@@ -352,6 +352,9 @@ async function refreshArt(g) {
     if (!r.ok) return;
     const file = await r.json(), got = (file.games || {})[g.id] || {}, next = { colors: {}, fills: got.fills || {} }, key = "ijalki:" + g.id + ":";
     for (const [k, v] of Object.entries(got.colors || {})) if (/^(#[0-9a-f]{3,8}|rgb\([\d, ]+\))$/i.test(v)) next.colors[k] = v;
+    // 장비·깨달음처럼 구글이 파일로 주지 않는 그림은 GitHub가 받아 사이트에 둔 것을 씁니다.
+    next.refs = {};
+    for (const [t, all] of Object.entries(got.refs || {})) { next.refs[t] = {}; for (const [n, p] of Object.entries(all)) if (/^pic\/\w+\.\w+$/.test(p)) next.refs[t][n] = p; }
     if (!Object.keys(next.colors).length || JSON.stringify(next) === JSON.stringify(load("art", null, key))) return;
     try { localStorage.setItem(key + "art", JSON.stringify(next)); } catch (e) {}
     if (GAME === g) { art = next; if (data) fill(data); drawPick(); drawTable(); }
@@ -698,7 +701,7 @@ function long(v, id) {
 }
 function drawRef(tab) {
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop, flat = t => t.replace(/\s+/g, " ").trim(), main = data.tabs[0], job = GAME.id + "|#" + tab.name;
-  const uses = GAME.refs.find(r => r.name === tab.name).uses, q = (state.rq || "").trim().toLowerCase(), saved = load("pics#" + tab.name, {}), colors = saved.colors || {}, got = saved.got || [];
+  const uses = GAME.refs.find(r => r.name === tab.name).uses, q = (state.rq || "").trim().toLowerCase(), saved = load("pics#" + tab.name, {}), colors = saved.colors || {}, got = saved.got || [], copy = sheetId === GAME.sheetId && (art.refs || {})[tab.name] || {};
   const users = n => picked.filter(p => { const c = main.chars.find(v => v.name === p); return c && valueOf(main, c, uses).split("\n").some(l => { const t = flat(l); return t === n || t.startsWith(n + " (") || t.startsWith(n + "("); }); });
   const list = tab.items.map(i => ({ i, by: users(i.name) })).filter(({ i, by }) => (!state.mine || by.length) && (!q || (i.name + " " + i.vals.join(" ")).toLowerCase().includes(q)));
   $("mine").setAttribute("aria-pressed", String(!!state.mine));
@@ -706,7 +709,7 @@ function drawRef(tab) {
   if (!list.length) { pane.replaceChildren(el("p", { class: "empty" }, state.mine && !picked.length ? "‘세팅’ 탭에서 캐릭터를 먼저 골라 주세요." : "맞는 것이 없어요."), foot); return; }
   pane.replaceChildren(el("table", { class: "reftable" }, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.head), ...tab.heads.map(h => el("th", { scope: "col" }, h)))),
     ...list.map(({ i, by }) => {
-      const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("div", { class: "name" }, got.includes(i.name) ? picture("", i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
+      const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("div", { class: "name" }, got.includes(i.name) || copy[i.name] ? picture(got.includes(i.name) ? "" : copy[i.name], i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
         ...i.vals.map(v => el("td", {}, long(v, tab.name + "|" + i.name)))));
       b.style.setProperty("--bg", shade(colors[i.name] || ""));
       return b;

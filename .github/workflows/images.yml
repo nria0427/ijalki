@@ -28,11 +28,14 @@ jobs:
           mkdir -p site
           cp index.html wuwa.jpg site/
           python3 - <<'PY'
-          import json, os, re, urllib.request
+          import hashlib, json, os, re, urllib.request
+          from html import unescape
           from html.parser import HTMLParser
 
           SHEETS = {"nte": ("1zdtT4Qj5TkNs_Hga9unXHWKlUKSkoZ_mgM2XCM-BZ7o", "0"),
                     "sp": ("1obl0Z1ZGjExV_qn73PW0KU8vTSyRXz6Ts9mKuCO-45Q", "2007866856")}
+          # 찾아보는 탭: (탭 번호, 첫 열 제목). 이 탭의 그림은 구글이 파일로 내보내지 않아 여기서 받아 사이트에 둔다.
+          REFS = {"sp": {"장비": ("495437609", "장비 세트명"), "깨달음": ("167093208", "깨달음")}}
           SITE = "https://nria0427.github.io/ijalki/images.json"
 
           class Table(HTMLParser):
@@ -54,6 +57,8 @@ jobs:
                           for z in range(cs): self.busy[(r + x, self.c + z)] = True
                       self.cur = self.rows[r][self.c] = {"text": "", "img": "", "span": rs, "cls": a.get("class") or ""}
                       self.c += cs
+                  elif tag == "th" and self.rows and re.search(r"R\d+$", a.get("id") or ""):
+                      self.rows[-1]["no"] = int(re.search(r"R(\d+)$", a["id"]).group(1)) + 1
                   elif tag == "br" and self.cur:
                       self.cur["text"] += "\n"
                   elif tag == "img":
@@ -69,16 +74,24 @@ jobs:
           def size(u, n): return re.sub(r"=w\d+-h\d+$", "=s%d" % n, u)
           def clean(t): return " ".join(t.split())
 
-          def collect(html):
+          def collect(html, head="캐릭"):
               t = Table(); t.feed(html); rows = t.rows
               # 시트 배경색은 .s12{background-color:#...} 같은 모양 설정에 들어 있다.
               bg = {}
               for cls, css in re.findall(r"\.(s\d+)\s*\{([^}]*)\}", html):
                   m = re.search(r"background-color:\s*(#[0-9a-fA-F]{3,8}|rgb\([\d, ]+\))", css)
                   if m: bg[cls] = m.group(1)
+              # 칸 위에 띄워 둔 그림은 표 밖에 있고, posObj(탭, 그림, 줄, 칸, ...)로 자리만 적혀 있다.
+              float_at = {i: (int(a), int(b)) for i, a, b in re.findall(r"posObj\(\s*'[^']*',\s*'([^']+)',\s*(\d+),\s*(\d+)", html)}
+              for i, (a, b) in float_at.items():
+                  m = re.search(r"id=['\"]" + re.escape(i) + r"['\"].*?<img[^>]*?src=['\"](https://[^'\"]+)", html, re.S)
+                  row = next((x for x in range(len(rows)) if rows[x].get("no") == a + 1), None)
+                  if m and row is not None and b == 0:
+                      c = rows[row].setdefault(0, {"text": "", "img": "", "span": 1, "cls": ""}); c["img"] = c["img"] or unescape(m.group(1))
+              for x in rows: x.pop("no", None)
               first = lambda i: rows[i].get(0) or {"text": "", "img": "", "span": 1, "cls": ""}
               n = len(rows)
-              start = next((i for i in range(n) if clean(first(i)["text"]).startswith("캐릭")), -1)
+              start = next((i for i in range(n) if clean(first(i)["text"]).startswith(head)), -1)
               top = next((first(i) for i in range(start + 1, n) if first(i)["img"] or clean(first(i)["text"])), None)
               name_above = bool(top and not top["img"])   # 이름이 그림 위에 있는 표
               images, colors, at = {}, {}, {}
@@ -110,9 +123,39 @@ jobs:
                           if txt and num: fills.setdefault(k, {})[h] = col[k]
               return {"images": images, "colors": colors, "cover": size(cover, 320), "fills": fills}
 
-          def get(url):
+          def read(url):
               with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
-                  return r.read().decode("utf-8")
+                  return r.read()
+          def get(url): return read(url).decode("utf-8")
+
+          def picture(url):
+              """그림을 받아 사이트에 두고 그 자리를 돌려준다. 이름은 내용으로 정해, 그림이 바뀌면 주소도 바뀐다."""
+              b = read(url)
+              kind = "png" if b[:4] == b"\x89PNG" else "jpg" if b[:2] == b"\xff\xd8" else "webp" if b[8:12] == b"WEBP" else "gif" if b[:3] == b"GIF" else ""
+              if not kind or len(b) > 1_000_000: raise ValueError("그림이 아님")
+              path = "pic/" + hashlib.sha1(b).hexdigest()[:16] + "." + kind
+              os.makedirs("site/pic", exist_ok=True)
+              with open("site/" + path, "wb") as f: f.write(b)
+              return path
+
+          def ref_pictures(sheet, gid, head, old):
+              found, out, html = {}, {}, ""
+              try:
+                  html = get(f"https://docs.google.com/spreadsheets/d/{sheet}/htmlview/sheet?headers=true&gid={gid}")
+                  found = collect(html, head)["images"]
+              except Exception as e: print(head, "탭을 읽지 못했습니다:", e)
+              for name, url in found.items():
+                  try: out[name] = picture(size(url, 160))
+                  except Exception as e: print(head, name, "그림을 받지 못했습니다:", e)
+              kept = 0
+              for name, path in old.items():   # 이번에 못 받은 것은 사이트에 있던 것을 그대로 둔다.
+                  if name in out or (found and name not in found) or not re.fullmatch(r"pic/\w+\.\w+", path): continue
+                  try: out[name] = picture(SITE.rsplit("/", 1)[0] + "/" + path); kept += 1
+                  except Exception: pass
+              print(head, "| 받은 그림", len(out) - kept, "| 전에 것", kept, "| 화면 안 그림", html.count("<img"), "| 띄운 그림", html.count("posObj("), "|", ", ".join(out))
+              if html and not found:
+                  i = html.find("<img"); print("  살펴볼 곳:", re.sub(r"\s+", " ", html[max(0, i - 300):i + 300]) if i >= 0 else "그림 없음")
+              return out
 
           try: before = json.loads(get(os.environ.get("BEFORE") or SITE)).get("games", {})
           except Exception: before = {}
@@ -125,6 +168,8 @@ jobs:
                   got = before[key]; print(key, "이전에 모은 그림 주소를 그대로 씁니다.")
               games[key] = got
               print(key, "| 그림", len(got["images"]), "| 배경색", len(got.get("colors", {})), "| 표지", "있음" if got.get("cover") else "없음", "| 채운 칸", got.get("fills", {}), "|", ", ".join(got["images"]))
+          for key, tabs in REFS.items():
+              games[key] = dict(games[key], refs={name: ref_pictures(SHEETS[key][0], gid, head, before.get(key, {}).get("refs", {}).get(name, {})) for name, (gid, head) in tabs.items()})
           with open("site/images.json", "w", encoding="utf-8") as f:
               json.dump({"games": games}, f, ensure_ascii=False)
           PY
