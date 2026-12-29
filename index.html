@@ -1025,7 +1025,8 @@ function wikiView(opts) {
 #ijk .k-face{display:grid;place-items:center;height:56px;font-size:22px;font-weight:700;overflow:hidden;background:var(--k-bar)}
 #ijk .k-face img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 #ijk .k-name{display:block;font-size:12px;line-height:1.3;padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
-#ijk{overflow-anchor:none}
+#ijk{overflow-anchor:none;-webkit-tap-highlight-color:transparent}
+#ijk .k-block,#ijk .k-block *{transition:none!important;animation:none!important}
 #ijk .k-head{position:sticky;top:0;z-index:5}
 #ijk .k-wrap{display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 #ijk .k-wrap.k-slide{transition:height .18s ease-out}
@@ -1147,14 +1148,17 @@ function wikiView(opts) {
       if (marking) { if (state.none[c.id]) delete state.none[c.id]; else state.none[c.id] = 1; save(); drawMarks(); return; }
       state.picked = state.picked[0] === c.id ? [] : [c.id]; save(); drawPick(); drawPane(); }
     function drawPick() {
-      const x = pick.scrollLeft;
-      pick.replaceChildren(...chars.filter(c => !(state.hide && !marking && state.none[c.id] && !state.picked.includes(c.id)) && (!q || c.label.toLowerCase().includes(q)) && (!el || c.el === el)).map(c => {
-        const at = state.picked.indexOf(c.id), b = make("button", "k-who", "", () => toggle(c)), f = make("div", "k-face", c.name[0]);
-        b.setAttribute("aria-pressed", String(at >= 0));
-        if (c.pic) { const i = make("img"); i.alt = ""; i.addEventListener("load", () => f.replaceChildren(i)); i.src = c.pic; }
-        b.char = c; b.append(f, make("span", "k-name", c.label));
-        return b;
-      }));
+      // 칸은 한 번만 만들어 다시 씁니다. 매번 새로 만들면 사진이 다시 뜨면서 깜빡입니다.
+      const x = pick.scrollLeft, list = chars.filter(c => !(state.hide && !marking && state.none[c.id] && !state.picked.includes(c.id)) && (!q || c.label.toLowerCase().includes(q)) && (!el || c.el === el)).map(c => {
+        if (!c.btn) {
+          const b = c.btn = make("button", "k-who", "", () => toggle(c)), f = make("div", "k-face", c.name[0]);
+          if (c.pic) { const i = make("img"); i.alt = ""; i.addEventListener("load", () => f.replaceChildren(i)); i.src = c.pic; }
+          b.char = c; b.append(f, make("span", "k-name", c.label));
+        }
+        c.btn.setAttribute("aria-pressed", String(state.picked.includes(c.id)));
+        return c.btn;
+      });
+      if (list.length !== pick.children.length || list.some((b, i) => pick.children[i] !== b)) pick.replaceChildren(...list);
       pick.scrollLeft = x; drawMarks();
     }
     function drawPane() {
