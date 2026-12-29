@@ -56,9 +56,10 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .who.done>span{background:#12833c;color:#fff;font-weight:600}
 .who.lacking>span{background:#b3261e;color:#fff;font-weight:600}
 .pick.marking{outline:2px dashed var(--bad);outline-offset:1px;border-radius:6px}
-.line{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0 6px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:5px 0 6px}
 .line .status{flex:1;min-width:0;margin:0}
-.line .btn{flex:none;min-height:32px;padding:0 9px;font-size:13px;white-space:nowrap}
+.line .status:not(.warn){font-size:12px}
+.line .btn{flex:none;min-height:28px;padding:0 7px;font-size:12px;white-space:nowrap}
 .line .btn.on{background:#b3261e;border-color:#b3261e;color:#fff}
 .line [hidden]{display:none}
 .only .line{margin:0}
@@ -111,14 +112,14 @@ tbody tr:last-child>*,tbody [data-last]{border-bottom-width:2px}
 .cell>span{display:block;width:max-content;max-width:250px;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}
 summary{padding:9px 0;margin:-6px 0;min-height:24px;color:var(--ink);font-weight:500;cursor:pointer}
 details[open]>summary{margin-bottom:0}
-.memo:has(textarea:not([hidden])){width:min(calc(100vw - 136px),600px)}
-.tools{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}
+.memo,.tool{display:contents}
+.tools{display:flex;align-items:center;gap:8px}
 .small .tools{zoom:1.25}
-.tool{display:contents}
-.ic{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:40px;height:40px;padding:0;border:1.5px solid var(--dim);border-radius:11px;background:var(--paper);color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
-.ic svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.ic{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:3px;width:20px;height:20px;padding:0;border:1px solid var(--dim);border-radius:5px;background:var(--paper);color:var(--ink);font-size:12px;font-weight:600;line-height:1;cursor:pointer}
+.ic::after{content:"";position:absolute;inset:-9px -4px}
+.ic svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .ic.go{background:#12833c;border-color:#12833c;color:#fff}
-.ic.wide{width:auto;padding:0 11px 0 7px;white-space:nowrap}
+.ic.wide{width:auto;padding:0 6px 0 3px;white-space:nowrap}
 .ic.has{border-color:var(--accent);color:var(--accent)}
 .ic:active{transform:scale(.93);filter:brightness(.82)}
 .memo textarea[hidden]{display:none}
@@ -126,7 +127,10 @@ details[open]>summary{margin-bottom:0}
 .guide p{margin:10px 0 0}
 .info{padding:9px 16px}
 td.note{text-align:left;white-space:normal}
-.note>div{position:sticky;left:104px;display:inline-block;max-width:min(calc(100vw - 112px),640px);padding:6px 10px;font-size:13px;line-height:1.45;white-space:pre-line;word-break:keep-all}
+.note>div:has(textarea:not([hidden])){width:min(calc(100vw - 116px),620px)}
+.note .plain{min-width:0}
+.note details[open]{flex-basis:100%}
+.note>div{position:sticky;left:104px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;box-sizing:border-box;width:max-content;max-width:min(calc(100vw - 106px),640px);padding:6px 10px;font-size:13px;line-height:1.45;white-space:pre-line;word-break:keep-all}
 .cell[aria-pressed=true]{background:var(--done);color:var(--done-ink)}
 .cell[aria-pressed=true]::before{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:4px;background:#12833c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/100% no-repeat}
 .full{--ok:#12833c}
@@ -211,7 +215,7 @@ function save(k, v) {
   try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; }
   catch (e) { alert("브라우저 저장 공간이 부족하거나 막혀 있어서 저장하지 못했어요."); return false; }
 }
-let undoPick = null, undoChecks = null;   // 모두 빼기·체크 초기화 직전의 내용
+let undoPick = null, undoChecks = null, undoNone = null;   // 모두 빼기·체크 초기화 직전의 내용
 let user, picked, solo, data, art, sheetId;
 const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
 const emptyArt = { colors: {}, fills: {} };
@@ -222,7 +226,7 @@ function useGame(g) {
   GAME = g; KEY = "ijalki:" + g.id + ":";
   user = Object.assign({ checks: {}, notes: {}, images: {}, none: {} }, load("user", {}));   // none: 미보유로 표시한 캐릭터
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
-  solo = load("solo", ""); undoPick = undoChecks = null; undoOne.clear(); oldMany();
+  solo = load("solo", ""); undoPick = undoChecks = undoNone = null; undoOne.clear(); oldMany();
   data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
   art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 배경색과, 구글이 비워 보내는 칸
   sheetId = load("sheetId", "") || g.sheetId;        // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
@@ -623,7 +627,7 @@ function shown() {
   return n ? [n] : [];
 }
 function toggle(name) {
-  if (state.marking) { if (user.none[name]) delete user.none[name]; else user.none[name] = 1; save("user", user); drawTable(); return; }
+  if (state.marking) { if (user.none[name]) delete user.none[name]; else user.none[name] = 1; undoNone = null; save("user", user); drawTable(); return; }
   undoPick = null;
   if (view.one) { solo = name; save("solo", solo); }
   else { picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name); save("picked", picked); }
@@ -649,12 +653,18 @@ function drawLack() {
   const b = $("lack"); b.textContent = state.marking ? "고르기 끝" : "미보유 고르기"; b.classList.toggle("on", !!state.marking);
   $("pick").classList.toggle("marking", !!state.marking);
 }
+/* 지금 게임의 미보유 표시를 모두 풉니다. 새로 표시하거나 게임을 나가기 전까지는 같은 버튼으로 되돌립니다. */
+function clearLack() {
+  if (undoNone) { user.none = undoNone; undoNone = null; } else { undoNone = user.none; user.none = {}; }
+  save("user", user); drawTable();
+}
 /* 체크가 다 된 캐릭터는 위 목록의 이름 칸을 초록으로(지금 보고 있는 탭 기준), 미보유는 빨강으로 칠합니다. */
 function isFull(tab, name) {
   const c = tab && tab.chars && tab.chars.find(v => v.name === name); if (!c) return false;
   const [n, all] = progress(tab, c).split("/").map(Number); return all > 0 && n === all;
 }
 function markDone() {
+  const b0 = $("lack0"); if (b0) { b0.hidden = $("lack").hidden || !(undoNone || Object.keys(user.none).length); b0.textContent = undoNone ? "되돌리기" : "미보유 초기화"; }
   const tab = data && data.tabs[state.tab]; if (!tab) return;
   document.querySelectorAll("#pick .who").forEach(b => {
     const no = !!user.none[b.dataset.name], on = !no && isFull(tab, b.dataset.name); b.classList.toggle("done", on); b.classList.toggle("lacking", no);
@@ -673,7 +683,7 @@ function buildShell() {
     el("div", { class: "bar" },
       el("div", { class: "top" }, el("button", { class: "btn home", onclick: goHome }, "← 게임"), el("h1", {}, GAME.title),
         el("button", { class: "btn", "aria-label": "새로고침", onclick: e => newest(e.currentTarget) }, "↻"), el("button", { class: "btn", onclick: openSettings }, "설정")),
-      el("div", { class: "line" }, el("p", { id: "status", class: "status", role: "status" }), el("button", { id: "lack", class: "btn", onclick: () => { state.marking = !state.marking; drawLack(); } }, "미보유 고르기")),
+      el("div", { class: "line" }, el("p", { id: "status", class: "status", role: "status" }), el("button", { id: "lack", class: "btn", onclick: () => { state.marking = !state.marking; drawLack(); } }, "미보유 고르기"), el("button", { id: "lack0", class: "btn", hidden: true, onclick: clearLack }, "미보유 초기화")),
         el("p", { id: "artNote", class: "status art" }),
       el("div", { id: "chooser" },
         el("div", { class: "find" },
@@ -694,7 +704,7 @@ function drawStatus() {
   s.textContent = state.loading ? "구글시트에서 불러오는 중…"
     : state.error ? state.error + (data ? " " + when + "에 저장한 내용을 보여 드려요." : " 위쪽 ↻ 버튼을 눌러 주세요.")
     : state.pending ? "시트 구조가 바뀐 것 같아요. " + state.pending.why + " " + when + "에 저장한 내용을 보여 드려요."
-    : data ? when + "에 시트에서 불러옴" + (state.notice ? ". 시트 구조가 바뀐 것 같아요. " + state.notice : "") : "";
+    : data ? when + " 불러옴" + (state.notice ? ". 시트 구조가 바뀐 것 같아요. " + state.notice : "") : "";
   drawArtNote();
   if (state.pending && !state.loading) s.append(el("button", { class: "btn", style: "display:block;margin-top:8px", onclick: () => {
     accept(state.pending.next, state.pending.id); drawAll();
@@ -759,7 +769,7 @@ function drawTable() {
     showCount();
     const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), user.none[name] ? el("small", { class: "lack" }, "미보유") : null, about ? el("small", { class: "about" }, about) : null, count));
     const tool = c && rows.length ? checkTool(name, tab, c) : null;
-    const noteRow = el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, !extra ? null : extra.length > 70 || extra.split("\n").length > 3 ? folding(has.join(" · "), extra, GAME.id + "|" + tab.name + "|" + name) : extra, memoBox(name, showCount, tool))));
+    const noteRow = el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, !extra ? null : extra.length > 70 || extra.split("\n").length > 3 ? folding(has.join(" · "), extra, GAME.id + "|" + tab.name + "|" + name) : el("div", { class: "plain" }, extra), memoBox(name, showCount, tool))));
     if (!rows.length) {
       body.append(el("tr", {}, th, el("td", { colSpan: show.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
       body.append(noteRow);
@@ -897,7 +907,7 @@ function drawTabs() {
   if (!data) return;
   const tabs = [...data.tabs, ...(data.refs || [])];
   if (state.tab >= tabs.length) state.tab = 0;
-  const ref = refOf(); $("chooser").hidden = $("lack").hidden = !!ref; $("refbar").hidden = !ref;
+  const ref = refOf(); $("chooser").hidden = $("lack").hidden = !!ref; markDone(); $("refbar").hidden = !ref;
   $("app").classList.toggle("only", view.fold); $("app").classList.toggle("small", view.small);
   $("tabs").replaceChildren(...tabs.map((t, i) => el("button", { role: "tab", "aria-selected": String(i === state.tab), onclick: () => { if (memoBusy()) document.activeElement.blur(); if (state.tab !== i) { $("pane").scrollTo(0, 0); undoOne.clear(); } state.tab = i; drawTabs(); drawTable(); if (refOf()) getRefPics(GAME, refOf()); } }, t.name)),
     el("button", { class: "fold", "aria-pressed": String(view.fold), onclick: () => { view.fold = !view.fold; saveView(); drawTabs(); } }, view.fold ? (ref ? "검색 보기" : "캐릭터 보기") : "시트만 보기"));
