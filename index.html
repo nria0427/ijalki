@@ -136,6 +136,7 @@ dialog h3{font-size:15px;margin:18px 0 4px}
 dialog p{margin:0 0 8px;font-size:14px;color:var(--dim)}
 dialog textarea,dialog .fld{width:100%;font-size:16px}
 dialog textarea{min-height:120px;border:1px solid var(--soft);border-radius:6px;padding:10px}
+.both{display:contents}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 </style>
 <script>try{if(JSON.parse(localStorage.getItem("ijalki:view")||"{}").dark)document.documentElement.classList.add("dark")}catch(e){}</script>
@@ -144,8 +145,6 @@ dialog textarea{min-height:120px;border:1px solid var(--soft);border-radius:6px;
 <div id="app"></div>
 <dialog id="dlg"></dialog>
 <dialog id="backHook" hidden></dialog>
-<input type="file" id="pickOne" accept="image/*" hidden>
-<input type="file" id="pickMany" accept="image/*" multiple hidden>
 <input type="file" id="pickBackup" accept=".json,application/json" hidden>
 <script>
 "use strict";
@@ -1022,17 +1021,23 @@ window.ijalkiWiki = text => {
   dlg.addEventListener("pointerdown", e => { down = outside(e); });
   dlg.addEventListener("click", e => { if (down && outside(e)) dlg.close(); down = false; });
 }
-/* 지금 탭에서 이 캐릭터의 체크를 모두 풉니다. 창을 닫기 전까지는 같은 버튼으로 되돌릴 수 있습니다. */
-function clearChecks(name) {
-  const tab = data && data.tabs[state.tab], c = tab && tab.chars && tab.chars.find(v => v.name === name), ids = [];
-  if (c) c.rows.forEach((r, i) => r.forEach((v, j) => { const id = checkId(name, tab, i, tab.heads[j]); if (v && user.checks[id]) ids.push(id); }));
-  if (!ids.length) return null;
-  const label = "체크 모두 해제 (" + ids.length + "개)"; let kept = null;
-  return el("button", { class: "btn", onclick: e => {
-    if (kept) { Object.assign(user.checks, kept); kept = null; }
-    else { kept = {}; ids.forEach(id => { kept[id] = user.checks[id]; delete user.checks[id]; }); }
-    e.currentTarget.textContent = kept ? "되돌리기" : label; save("user", user); drawTable();
-  } }, label);
+/* 지금 탭에서 이 캐릭터의 체크를 한 번에 하거나 풉니다. 창을 닫기 전까지는 누르기 전 상태로 되돌릴 수 있습니다. */
+function checkButtons(name) {
+  const box = el("span", { class: "both" }), cells = [], tab = data && data.tabs[state.tab], c = tab && tab.chars && tab.chars.find(v => v.name === name);
+  if (c) c.rows.forEach((r, i) => r.forEach((v, j) => { if (v && !isInfo(keyOf(tab.heads[j]))) cells.push([checkId(name, tab, i, tab.heads[j]), v]); }));
+  let kept = null;
+  const put = (id, v) => { if (v === undefined) delete user.checks[id]; else user.checks[id] = v; };
+  const run = on => {
+    if (kept) { kept.forEach(([id, v]) => put(id, v)); kept = null; }
+    else { kept = cells.map(([id]) => [id, user.checks[id]]); cells.forEach(([id, v]) => put(id, on ? v : undefined)); }
+    save("user", user); drawTable(); draw(); const b = box.querySelector("button"); if (b) b.focus();
+  };
+  const draw = () => {
+    const left = cells.filter(([id, v]) => user.checks[id] !== v).length, had = cells.filter(([id]) => user.checks[id] !== undefined).length;
+    const make = (label, on) => el("button", { class: "btn", onclick: () => run(on) }, label);
+    box.replaceChildren(...(kept ? [make("되돌리기")] : [left ? make("모두 체크 (" + (left < cells.length ? "남은 " : "") + left + "개)", true) : null, had ? make("체크 모두 해제 (" + had + "개)", false) : null].filter(Boolean)));
+  };
+  draw(); return box;
 }
 function openChar(name) {
   const memo = el("textarea", { "aria-label": name + " 메모", placeholder: "예: 치확 부옵 더 파밍하기" });
@@ -1043,9 +1048,8 @@ function openChar(name) {
   };
   dlg.replaceChildren(el("h2", { tabindex: "-1", autofocus: "" }, name + " 메모"), memo, el("div", { class: "acts" },
     el("button", { class: "btn", onclick: () => dlg.close() }, "저장하고 닫기"),
-    clearChecks(name),
+    checkButtons(name),
     !view.one && picked.includes(name) ? el("button", { class: "btn out", onclick: () => { dlg.close(); if (picked.includes(name)) toggle(name); } }, "선택한 캐릭터에서 빼기") : null,
-    el("button", { class: "btn", onclick: () => { imageFor = name; choose("pickOne"); } }, "이미지 직접 등록"),
     user.images[name] ? el("button", { class: "btn", onclick: () => { delete user.images[name]; dlg.close(); drawPick(); } }, "등록한 이미지 지우기") : null));
   dlg.showModal();
 }
@@ -1080,49 +1084,18 @@ function openSettings() {
     el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 위쪽의 ↻를 누르면 새 화면과 시트 수치를 함께 받아요. 체크·메모·그림은 지워지지 않아요." + picCount()),
     el("div", { class: "acts" }, 
       el("button", { class: "btn", onclick: () => { dlg.close(); (GAME ? [GAME] : GAMES).forEach(g => getPics(g, true)); if (GAME && refOf()) getRefPics(GAME, refOf(), true); } }, "그림 다시 받기")),
-    el("h3", {}, "백업"), el("p", {}, "체크·메모·등록한 이미지는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
+    el("h3", {}, "백업"), el("p", {}, "체크·메모는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
-    ...(GAME ? [el("h3", {}, "이미지 여러 장 등록"), el("p", {}, "파일 이름을 캐릭터 이름과 같게 해 주세요. 예: 신데렐라.png"),
-    el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => choose("pickMany") }, "이미지 고르기")),
+    ...(GAME ? [
     el("h3", {}, "시트 주소 바꾸기"), el("p", {}, "시트가 새 주소로 옮겨졌을 때 붙여넣으세요. 이 기기에만 적용돼요."), url,
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => changeSheet(url.value) }, "이 주소로 바꾸기"),
-      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null)] : [el("p", { style: "margin-top:18px" }, "이미지 등록, 시트 주소 바꾸기는 각 게임 화면의 설정에 있어요.")]),
+      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null)] : [el("p", { style: "margin-top:18px" }, "시트 주소 바꾸기는 각 게임 화면의 설정에 있어요.")]),
     el("div", { class: "acts", style: "margin-top:20px" }, el("button", { class: "btn", onclick: () => dlg.close() }, "닫기")));
   dlg.showModal();
 }
 
 /* ---------- 이미지·백업 ---------- */
-let imageFor = "";
 function choose(id) { const i = $(id); i.value = ""; i.click(); }
-async function shrink(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image(); img.src = url; await img.decode();
-    const side = Math.min(img.naturalWidth, img.naturalHeight), cv = document.createElement("canvas");
-    cv.width = cv.height = 240;
-    const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 240, 240);
-    // 세로로 긴 캡처는 얼굴이 있는 위쪽을 기준으로 자릅니다.
-    g.drawImage(img, (img.naturalWidth - side) / 2, 0, side, side, 0, 0, 240, 240);
-    return cv.toDataURL("image/jpeg", 0.82);
-  } finally { URL.revokeObjectURL(url); }
-}
-$("pickOne").onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const name = imageFor;
-  try { user.images[name] = await shrink(f); if (!save("user", user)) delete user.images[name]; dlg.close(); drawPick(); drawTable(); }
-  catch (err) { alert("이 이미지는 열 수 없어요. PNG나 JPG로 다시 시도해 주세요."); }
-};
-$("pickMany").onchange = async e => {
-  if (!data) return;
-  const miss = []; let ok = 0;
-  for (const f of e.target.files) {
-    const base = f.name.normalize("NFC").replace(/\.[^.]+$/, "").replace(/\s/g, "");
-    const c = data.tabs[0].chars.find(x => x.name.replace(/\s/g, "") === base);
-    try { if (!c) throw 0; user.images[c.name] = await shrink(f); ok++; } catch (err) { miss.push(f.name); }
-  }
-  const saved = save("user", user); drawPick(); drawTable();
-  alert((saved ? ok + "장을 등록했어요." : "저장하지 못했어요.") + (miss.length ? "\n등록하지 못한 파일: " + miss.join(", ") : ""));
-};
 function backup() {
   const games = {};
   for (const g of [...GAMES, WUWA]) { const k = "ijalki:" + g.id + ":"; games[g.id] = { user: load("user", {}, k), picked: load("picked", [], k) }; }
