@@ -584,12 +584,30 @@ function openChar(name) {
     user.images[name] ? el("button", { class: "btn", onclick: () => { delete user.images[name]; dlg.close(); drawPick(); } }, "등록한 이미지 지우기") : null));
   dlg.showModal();
 }
+function madeAt() { return new Date(document.lastModified).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+/* 휴대폰에 남아 있는 예전 화면을 건너뛰고 새로 받아 덮어쓴 뒤 다시 엽니다. localStorage와 그림 저장소는 건드리지 않습니다. */
+async function newest(button) {
+  button.disabled = true; button.textContent = "받는 중…";
+  try {
+    for (const u of new Set([location.pathname, location.pathname + location.search])) {
+      const r = await fetch(u, { cache: "reload" });
+      if (!r.ok) throw new Error(String(r.status));
+      await r.text();
+    }
+    location.reload();
+  } catch (e) {
+    button.disabled = false; button.textContent = "캐시 지우고 새 화면 받기";
+    alert("새 화면을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.");
+  }
+}
 function openSettings() {
   dlg.onclose = null;
   const url = el("input", { id: "newSheet", class: "fld", type: "url", placeholder: "https://docs.google.com/spreadsheets/…", "aria-label": "새 구글시트 주소" });
   const small = el("input", { type: "checkbox", id: "small", checked: view.small, onchange: e => { view.small = e.target.checked; saveView(); drawTabs(); } });
   dlg.replaceChildren(el("h2", {}, "설정"),
     el("label", { class: "opt" }, small, "글자 작게 (한 화면에 더 많이 보기)"),
+    el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 고친 내용이 안 보이면 눌러 주세요. 체크·메모·그림은 지워지지 않아요."),
+    el("div", { class: "acts" }, el("button", { class: "btn", onclick: e => newest(e.currentTarget) }, "캐시 지우고 새 화면 받기")),
     el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기")),
     el("h3", {}, "백업"), el("p", {}, "체크·메모·등록한 이미지는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
