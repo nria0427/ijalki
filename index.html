@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-title" content="이잘키">
+<meta name="theme-color" id="themeColor" content="#f3f5f6">
 <title>이잘키 · 이환</title>
 <style>
 :root{--ink:#111;--dim:#555f66;--line:#111;--soft:#cfd6db;--bar:#f3f5f6;--accent:#0b57d0;--warn-bg:#fdf0d2;--warn-ink:#5f3d00;--paper:#fff;--sel:#dfe6ea;--done:rgba(255,255,255,.72);--done-ink:#5b656c;--on-accent:#fff;--bad:#b3261e;color-scheme:light}
@@ -39,12 +40,15 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .empty{padding:28px 16px;color:var(--dim);margin:0}
 .home{padding:6px 10px}
 .games{padding:max(28px,env(safe-area-inset-top)) 16px 28px;overflow:auto;height:100%;background:var(--bar)}
-.games h1{font-size:22px;margin:0 0 18px}
+.games h1{font-size:22px;margin:0 auto 0 0}
+.games .top{max-width:640px;margin-bottom:18px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;max-width:640px}
 .games h2{font-size:17px;margin:28px 0 10px}
 .links{max-width:640px;border:1px solid var(--soft);border-radius:12px;background:var(--paper);overflow:hidden}
 .links a{display:block;padding:11px 14px;color:inherit;text-decoration:none}
 .links a+a{border-top:1px solid var(--soft)}
+.parts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:640px;margin-top:8px}
+.parts a{display:grid;place-items:center;color:inherit;text-decoration:none}
 .links strong{display:block;font-size:16px}
 .links small{color:var(--dim);font-size:13px}
 .game{padding:0 0 12px;border:1px solid var(--soft);border-radius:12px;background:var(--paper);overflow:hidden;text-align:left}
@@ -141,6 +145,9 @@ const GAMES = [{
 const LINKS = [
   ["https://almanac.basearchio.com/", "알마낙", "버전 달력, 호요버스 게임 소식·굿즈"]
 ];
+/* 명조 이잘키는 아카라이브 위키에 있고, 아카라이브가 앱에서 읽는 것을 막아 두어 속성별 바로가기만 둡니다. */
+const WUWA = "https://arca.live/w/wutheringwaves/%EC%9D%B4%EC%A0%95%EB%8F%84%EB%A9%B4%20%EC%9E%98%ED%82%A4%EC%9B%A0%EB%8B%A4%ED%91%9C";
+const WUWA_PARTS = ["기류", "용융", "응결", "전도", "인멸", "회절"];
 let GAME = null, KEY = "";
 
 /* ---------- 저장 ---------- */
@@ -351,7 +358,13 @@ function shade(color) {
 function setDark(on) {
   view.dark = on; saveView();
   document.documentElement.classList.toggle("dark", on);
-  if (data) { drawPick(); drawTable(); }
+  if (GAME && data) { drawPick(); drawTable(); } else if (!GAME) drawHome();
+  dressPhone();
+}
+/* 휴대폰 맨 위 시계 줄의 색도 화면에 맞춥니다. 앱은 1.1부터, 브라우저는 지원하는 것만 바뀝니다. */
+function dressPhone() {
+  $("themeColor").content = view.dark ? "#1b2024" : "#f3f5f6";
+  try { if (window.IjalkiApp && window.IjalkiApp.setDark) window.IjalkiApp.setDark(!!view.dark); } catch (e) {}
 }
 function tint(name) {
   if (art.colors[name]) return art.colors[name];
@@ -606,13 +619,16 @@ function saveView() { try { localStorage.setItem("ijalki:view", JSON.stringify(v
 function drawHome() {
   document.title = "이잘키";
   $("app").className = "";
-  $("app").replaceChildren(el("div", { class: "games" }, el("h1", {}, "어떤 게임을 볼까요?"),
+  $("app").replaceChildren(el("div", { class: "games" }, el("div", { class: "top" }, el("h1", {}, "어떤 게임을 볼까요?"), el("button", { class: "btn", onclick: openSettings }, "설정")),
     el("div", { class: "cards" }, ...GAMES.map(g => {
       const n = load("picked", [], "ijalki:" + g.id + ":").length;
       const pic = picture("", g.icon, g.id + "|");
       pic.style.background = shade(g.iconBg); if (!view.dark) pic.style.color = g.iconInk;
       return el("button", { class: "game", onclick: () => { location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
     })), el("p", { id: "artNote", class: "status art" }),
+    el("h2", {}, "명조 이잘키"),
+    el("div", { class: "links" }, el("a", { href: WUWA, target: "_blank", rel: "noopener noreferrer" }, el("strong", {}, "명조"), el("small", {}, "아카라이브 위키에서 열려요"))),
+    el("div", { class: "parts" }, ...WUWA_PARTS.map((n, i) => el("a", { class: "btn", href: WUWA + "#s-" + (i + 1), target: "_blank", rel: "noopener noreferrer", "aria-label": "명조 " + n }, n))),
     el("h2", {}, "게임 소식 사이트"),
     el("div", { class: "links" }, ...LINKS.map(([href, name, about]) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, el("strong", {}, name), el("small", {}, about))))));
   drawArtNote();
@@ -666,21 +682,21 @@ async function newest(button) {
 function openSettings() {
   dlg.onclose = null;
   const url = el("input", { id: "newSheet", class: "fld", type: "url", placeholder: "https://docs.google.com/spreadsheets/…", "aria-label": "새 구글시트 주소" });
-  const small = el("input", { type: "checkbox", id: "small", checked: view.small, onchange: e => { view.small = e.target.checked; saveView(); drawTabs(); } });
+  const small = el("input", { type: "checkbox", id: "small", checked: view.small, onchange: e => { view.small = e.target.checked; saveView(); if (GAME) drawTabs(); } });
   dlg.replaceChildren(el("h2", {}, "설정"),
     el("label", { class: "opt" }, small, "글자 작게 (한 화면에 더 많이 보기)"),
     el("label", { class: "opt" }, el("input", { type: "checkbox", id: "dark", checked: view.dark, onchange: e => setDark(e.target.checked) }), "다크모드 (어두운 화면)"),
     el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 고친 내용이 안 보이면 눌러 주세요. 체크·메모·그림은 지워지지 않아요." + picCount()),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: e => newest(e.currentTarget) }, "캐시 지우고 새 화면 받기"),
-      el("button", { class: "btn", onclick: () => { dlg.close(); getPics(GAME, true); } }, "그림 다시 받기")),
-    el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기")),
+      el("button", { class: "btn", onclick: () => { dlg.close(); (GAME ? [GAME] : GAMES).forEach(g => getPics(g, true)); } }, "그림 다시 받기")),
+    ...(GAME ? [el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기"))] : []),
     el("h3", {}, "백업"), el("p", {}, "체크·메모·등록한 이미지는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
-    el("h3", {}, "이미지 여러 장 등록"), el("p", {}, "파일 이름을 캐릭터 이름과 같게 해 주세요. 예: 신데렐라.png"),
+    ...(GAME ? [el("h3", {}, "이미지 여러 장 등록"), el("p", {}, "파일 이름을 캐릭터 이름과 같게 해 주세요. 예: 신데렐라.png"),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => choose("pickMany") }, "이미지 고르기")),
     el("h3", {}, "시트 주소 바꾸기"), el("p", {}, "시트가 새 주소로 옮겨졌을 때 붙여넣으세요. 이 기기에만 적용돼요."), url,
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => changeSheet(url.value) }, "이 주소로 바꾸기"),
-      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null),
+      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null)] : [el("p", { style: "margin-top:18px" }, "고른 캐릭터 모두 빼기, 이미지 등록, 시트 주소 바꾸기는 각 게임 화면의 설정에 있어요.")]),
     el("div", { class: "acts", style: "margin-top:20px" }, el("button", { class: "btn", onclick: () => dlg.close() }, "닫기")));
   dlg.showModal();
 }
@@ -750,6 +766,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("hashchange", route);
 // 안드로이드 앱의 뒤로 가기는 열린 창을 닫습니다. 게임 화면에서는 이 숨은 창을 닫는 것이 첫 화면으로 가기가 됩니다.
 $("backHook").close = goHome;
+dressPhone();
 route();
 </script>
 </body>
