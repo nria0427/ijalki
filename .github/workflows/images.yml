@@ -26,7 +26,7 @@ jobs:
       - name: 시트에서 그림 주소 모으기
         run: |
           mkdir -p site
-          cp index.html site/
+          cp index.html probe.html site/
           python3 - <<'PY'
           import json, os, re, urllib.request
           from html.parser import HTMLParser
@@ -127,6 +127,19 @@ jobs:
               print(key, "| 그림", len(got["images"]), "| 배경색", len(got.get("colors", {})), "| 표지", "있음" if got.get("cover") else "없음", "| 채운 칸", got.get("fills", {}), "|", ", ".join(got["images"]))
           with open("site/images.json", "w", encoding="utf-8") as f:
               json.dump({"games": games}, f, ensure_ascii=False)
+          PY
+      - name: 위키 읽기 시험(임시)
+        continue-on-error: true
+        run: |
+          curl -s -m 30 https://arca.live/robots.txt | head -40; echo; echo "== page"
+          curl -s -m 60 -o w.html -w '%{http_code} %{size_download} %{content_type}\n' "https://arca.live/w/wutheringwaves/%EC%9D%B4%EC%A0%95%EB%8F%84%EB%A9%B4%20%EC%9E%98%ED%82%A4%EC%9B%A0%EB%8B%A4%ED%91%9C"
+          python3 - <<'PY'
+          import re
+          h=open("w.html",encoding="utf-8",errors="replace").read(); print(re.sub(r"\s+"," ",h[:300]))
+          i=h.find("청룡의 천장"); print("found",i)
+          if i>0:
+              a=h.rfind("기염",0,i-1); a=h.rfind("<h2",0,i); print(h[a:a+9000])
+              print("== imgs",re.findall(r"<img[^>]+>",h)[:12]); print("== license",re.findall(r"[^<>]{0,80}creativecommons[^<>]{0,120}",h)[:4])
           PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
