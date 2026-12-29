@@ -42,6 +42,8 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .reftable .name[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
 .reftable .name b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .reftable .info{white-space:pre-line;width:max-content;max-width:min(300px,70vw);margin:auto;word-break:keep-all;overflow-wrap:anywhere}
+.one{display:flex;align-items:center;gap:8px;width:max-content;min-height:36px;margin:-4px 0 4px;padding-right:12px;font-size:14px;cursor:pointer}
+.one input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 @media (min-width:820px){.pick{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,64px)}.find{max-width:560px}}
 .who{position:relative;padding:0;border:1px solid var(--soft);border-radius:6px;background:var(--paper);overflow:hidden}
@@ -182,6 +184,7 @@ function useGame(g) {
   GAME = g; KEY = "ijalki:" + g.id + ":";
   user = Object.assign({ checks: {}, notes: {}, images: {} }, load("user", {}));
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
+  matchOne();
   data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
   art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 배경색과, 구글이 비워 보내는 칸
   sheetId = load("sheetId", "") || g.sheetId;        // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
@@ -576,8 +579,14 @@ function progress(tab, c) {
   return n + "/" + all;
 }
 function toggle(name) {
-  picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name);
-  save("picked", picked); drawPick(); drawTable();
+  picked = picked.includes(name) ? picked.filter(x => x !== name) : view.one ? [name] : picked.concat(name);
+  save("picked", picked); drawPick(); if (view.one) $("pane").scrollTo(0, 0); drawTable();
+}
+/* 한 명만 보기를 켜면 마지막에 누른 캐릭터만 남기고, 고른 여러 명은 따로 적어 두었다가 끄면 되살립니다. */
+function matchOne() {
+  const many = load("many", []);
+  if (view.one && picked.length > 1) { save("many", picked); picked = picked.slice(-1); save("picked", picked); }
+  else if (!view.one && many.length) { picked = many.concat(picked.filter(n => !many.includes(n))); save("picked", picked); save("many", []); }
 }
 function buildShell() {
   const opt = (label, key, id) => el("select", { class: "fld", id, "aria-label": label === "속성" ? GAME.elementHead : label, onchange: e => { state[key] = e.target.value; drawPick(); } });
@@ -591,6 +600,7 @@ function buildShell() {
         el("div", { class: "find" },
           el("input", { class: "fld", type: "search", placeholder: "이름 검색", "aria-label": "캐릭터 이름 검색", oninput: e => { state.q = e.target.value; drawPick(); } }),
           opt("포지션", "role", "role"), opt("속성", "el", "elem")),
+        el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); matchOne(); drawPick(); drawTable(); } }), "한 명만 보기"),
         el("div", { id: "pick", class: "pick", role: "group", "aria-label": "캐릭터 고르기" })),
       el("div", { id: "refbar", class: "find ref", hidden: true },
         el("input", { class: "fld", type: "search", placeholder: "이름·효과 검색", "aria-label": "이름이나 효과 검색", oninput: e => { state.rq = e.target.value; drawTable(); } }),
@@ -620,7 +630,7 @@ function drawPick() {
   const list = t.chars.filter(c => (!q || c.name.toLowerCase().includes(q)) && (!state.role || valueOf(t, c, GAME.roleHead).includes(state.role)) && (!state.el || valueOf(t, c, GAME.elementHead) === state.el));
   box.replaceChildren(...list.map(c => {
     const at = picked.indexOf(c.name);
-    const b = el("button", { class: "who", "aria-pressed": String(at >= 0), onclick: () => toggle(c.name) }, face(c.name), el("span", {}, c.name), at >= 0 ? el("b", {}, String(at + 1)) : null);
+    const b = el("button", { class: "who", "aria-pressed": String(at >= 0), onclick: () => toggle(c.name) }, face(c.name), el("span", {}, c.name), at >= 0 && !view.one ? el("b", {}, String(at + 1)) : null);
     b.style.setProperty("--bg", shade(tint(c.name)));
     return b;
   }));
@@ -990,7 +1000,7 @@ function openSettings() {
     el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 위쪽의 ↻를 누르면 새 화면과 시트 수치를 함께 받아요. 체크·메모·그림은 지워지지 않아요." + picCount()),
     el("div", { class: "acts" }, 
       el("button", { class: "btn", onclick: () => { dlg.close(); (GAME ? [GAME] : GAMES).forEach(g => getPics(g, true)); if (GAME && refOf()) getRefPics(GAME, refOf(), true); } }, "그림 다시 받기")),
-    ...(GAME ? [el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기"))] : []),
+    ...(GAME ? [el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); save("many", []); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기"))] : []),
     el("h3", {}, "백업"), el("p", {}, "체크·메모·등록한 이미지는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
     ...(GAME ? [el("h3", {}, "이미지 여러 장 등록"), el("p", {}, "파일 이름을 캐릭터 이름과 같게 해 주세요. 예: 신데렐라.png"),
