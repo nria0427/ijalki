@@ -7,11 +7,12 @@
 <meta name="apple-mobile-web-app-title" content="이잘키">
 <title>이잘키 · 이환</title>
 <style>
-:root{--ink:#111;--dim:#555f66;--line:#111;--soft:#cfd6db;--bar:#f3f5f6;--accent:#0b57d0;--warn-bg:#fdf0d2;--warn-ink:#5f3d00;color-scheme:light}
+:root{--ink:#111;--dim:#555f66;--line:#111;--soft:#cfd6db;--bar:#f3f5f6;--accent:#0b57d0;--warn-bg:#fdf0d2;--warn-ink:#5f3d00;--paper:#fff;--sel:#dfe6ea;--done:rgba(255,255,255,.72);--done-ink:#5b656c;--on-accent:#fff;--bad:#b3261e;color-scheme:light}
+:root.dark{--ink:#e8eaed;--dim:#a5afb7;--line:#66717a;--soft:#3b444b;--bar:#1b2024;--accent:#8ab4f8;--warn-bg:#46360f;--warn-ink:#ffe2a0;--paper:#121518;--sel:#2b353d;--done:rgba(0,0,0,.45);--done-ink:#aab3ba;--on-accent:#0b1a30;--bad:#f2a19b;color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:#fff;color:var(--ink);font:15px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;-webkit-text-size-adjust:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
@@ -20,7 +21,7 @@ a{color:var(--accent)}
 .bar{background:var(--bar);border-bottom:1px solid var(--soft);padding:max(8px,env(safe-area-inset-top)) 12px 8px}
 .top{display:flex;align-items:center;gap:8px}
 h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.btn,.fld{min-height:44px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:#fff;white-space:nowrap}
+.btn,.fld{min-height:44px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:var(--paper);white-space:nowrap}
 .fld{font-size:16px;min-width:0}
 .status{margin:2px 0 6px;font-size:13px;color:var(--dim)}
 .art:empty{display:none}
@@ -28,25 +29,25 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .find{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-bottom:8px}
 .pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 @media (min-width:820px){.pick{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,64px)}.find{max-width:560px}}
-.who{position:relative;padding:0;border:1px solid var(--soft);border-radius:6px;background:#fff;overflow:hidden}
+.who{position:relative;padding:0;border:1px solid var(--soft);border-radius:6px;background:var(--paper);overflow:hidden}
 .who[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .who span{display:block;font-size:12px;line-height:1.3;padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.who b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:#fff;font-size:13px;border-radius:0 0 6px 0}
-.face{display:grid;place-items:center;height:56px;font-size:22px;font-weight:700;overflow:hidden;background:var(--bg,#fff)}
+.who b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
+.face{display:grid;place-items:center;height:56px;font-size:22px;font-weight:700;overflow:hidden;background:var(--bg,var(--paper))}
 .face img{width:100%;height:100%;object-fit:contain;display:block}
-.pane{flex:1;min-height:200px;overflow:auto;background:#fff}
+.pane{flex:1;min-height:200px;overflow:auto;background:var(--paper)}
 .empty{padding:28px 16px;color:var(--dim);margin:0}
 .home{padding:6px 10px}
 .games{padding:max(28px,env(safe-area-inset-top)) 16px 28px;overflow:auto;height:100%;background:var(--bar)}
 .games h1{font-size:22px;margin:0 0 18px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;max-width:640px}
 .games h2{font-size:17px;margin:28px 0 10px}
-.links{max-width:640px;border:1px solid var(--soft);border-radius:12px;background:#fff;overflow:hidden}
+.links{max-width:640px;border:1px solid var(--soft);border-radius:12px;background:var(--paper);overflow:hidden}
 .links a{display:block;padding:11px 14px;color:inherit;text-decoration:none}
 .links a+a{border-top:1px solid var(--soft)}
 .links strong{display:block;font-size:16px}
 .links small{color:var(--dim);font-size:13px}
-.game{padding:0 0 12px;border:1px solid var(--soft);border-radius:12px;background:#fff;overflow:hidden;text-align:left}
+.game{padding:0 0 12px;border:1px solid var(--soft);border-radius:12px;background:var(--paper);overflow:hidden;text-align:left}
 .game .face{height:auto;aspect-ratio:1;font-size:34px}
 .game .face img{object-fit:cover}
 .game strong{display:block;padding:10px 12px 0;font-size:17px}
@@ -59,11 +60,11 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 /* 시트와 같은 표 */
 table{border-collapse:separate;border-spacing:0;font-size:15px}
 th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);text-align:center;vertical-align:middle;padding:0}
-thead th{position:sticky;top:0;z-index:2;background:#fff;padding:8px 14px;white-space:pre;font-weight:700;border-bottom-width:2px}
+thead th{position:sticky;top:0;z-index:2;background:var(--paper);padding:8px 14px;white-space:pre;font-weight:700;border-bottom-width:2px}
 tbody th,thead th:first-child{position:sticky;left:0;z-index:1;border-right-width:2px}
 thead th:first-child{z-index:3;padding:8px 4px}
-tbody th{border-bottom-width:2px;width:104px;min-width:104px;max-width:104px;font-weight:400;background:var(--bg,#fff);height:1px}
-tbody td{background:var(--bg,#fff);white-space:pre;height:1px}
+tbody th{border-bottom-width:2px;width:104px;min-width:104px;max-width:104px;font-weight:400;background:var(--bg,var(--paper));height:1px}
+tbody td{background:var(--bg,var(--paper));white-space:pre;height:1px}
 tbody tr:last-child>*,tbody [data-last]{border-bottom-width:2px}
 .name{display:flex;flex-direction:column;width:100%;height:100%;min-height:92px;padding:0;border:0;background:transparent}
 .name .face{flex:1;height:auto;min-height:56px}
@@ -73,31 +74,32 @@ tbody tr:last-child>*,tbody [data-last]{border-bottom-width:2px}
 .cell{position:relative;display:grid;place-items:center;width:100%;height:100%;min-height:46px;padding:9px 24px;border:0;background:transparent;white-space:pre;text-align:center;line-height:1.5}
 .name .about{font-size:12px;line-height:1.35;padding:0 4px 2px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .cell>span{display:block;width:max-content;max-width:250px;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}
-summary{padding:9px 0;margin:-6px 0;min-height:24px;color:var(--ink,#111);font-weight:500;cursor:pointer}
+summary{padding:9px 0;margin:-6px 0;min-height:24px;color:var(--ink);font-weight:500;cursor:pointer}
 details[open]>summary{margin-bottom:0}
 .guide p{margin:10px 0 0}
 .info{padding:9px 16px}
 td.note{text-align:left;white-space:normal}
 .note div{position:sticky;left:104px;display:inline-block;max-width:min(calc(100vw - 112px),640px);padding:6px 10px;font-size:13px;line-height:1.45;white-space:pre-line;word-break:keep-all}
-.cell[aria-pressed=true]{background:rgba(255,255,255,.72);color:#5b656c}
+.cell[aria-pressed=true]{background:var(--done);color:var(--done-ink)}
 .cell[aria-pressed=true]::before{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:4px;background:#12833c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/100% no-repeat}
 .old{display:block;margin-top:6px;font-size:13px;background:var(--warn-bg);color:var(--warn-ink);padding:3px 6px;border-radius:4px}
 .none{padding:12px 16px;color:var(--dim);text-align:left}
 .guide{padding:12px 16px 24px;font-size:13px;color:var(--dim);white-space:pre-line;margin:0;max-width:min(100vw,760px);position:sticky;left:0}
 .tabs{display:flex;background:var(--bar);border-top:1px solid var(--soft);padding-bottom:env(safe-area-inset-bottom)}
 .tabs button{min-height:46px;padding:0 24px;border:0;background:transparent;font-weight:600}
-.tabs button[aria-selected=true]{background:#dfe6ea;color:var(--accent)}
+.tabs button[aria-selected=true]{background:var(--sel);color:var(--accent)}
 .tabs .fold{margin-left:auto;font-weight:400}
-dialog{width:min(92vw,460px);max-height:88dvh;overflow:auto;border:1px solid var(--soft);border-radius:10px;padding:16px}
+dialog{width:min(92vw,460px);max-height:88dvh;overflow:auto;border:1px solid var(--soft);border-radius:10px;padding:16px;background:var(--paper);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog h2{font-size:18px;margin:0 0 10px;outline:0}
-.out{border-color:#b3261e;color:#b3261e}
+.out{border-color:var(--bad);color:var(--bad)}
 dialog h3{font-size:15px;margin:18px 0 4px}
 dialog p{margin:0 0 8px;font-size:14px;color:var(--dim)}
 dialog textarea,dialog .fld{width:100%;font-size:16px}
 dialog textarea{min-height:120px;border:1px solid var(--soft);border-radius:6px;padding:10px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 </style>
+<script>try{if(JSON.parse(localStorage.getItem("ijalki:view")||"{}").dark)document.documentElement.classList.add("dark")}catch(e){}</script>
 </head>
 <body>
 <div id="app"></div>
@@ -152,7 +154,7 @@ function save(k, v) {
 let user, picked, data, art, sheetId;
 const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
 const emptyArt = { colors: {}, fills: {} };
-let view = Object.assign({ fold: false, small: false, open: {} }, load("view", {}, "ijalki:"));   // 시트만 보기, 글자 작게
+let view = Object.assign({ fold: false, small: false, dark: false, open: {} }, load("view", {}, "ijalki:"));   // 시트만 보기, 글자 작게
 let state = {};
 function useGame(g) {
   GAME = g; KEY = "ijalki:" + g.id + ":";
@@ -338,6 +340,19 @@ function el(tag, props, ...kids) {
   n.append(...kids.filter(k => k !== null && k !== undefined && k !== false));
   return n;
 }
+/* 다크모드에서는 시트 배경색을 어두운 바탕에 섞어 눈부시지 않게 합니다. */
+function shade(color) {
+  if (!view.dark) return color || "#fff";
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color || ""), n = (color || "").match(/\d+/g);
+  const c = h ? (h[1].length === 3 ? h[1].replace(/./g, "$&$&") : h[1]).match(/../g).map(x => parseInt(x, 16)) : /^rgb/.test(color || "") && n ? n.slice(0, 3).map(Number) : null;
+  if (!c || Math.min(...c) > 235) return "var(--paper)";
+  return "rgb(" + c.map((v, i) => Math.round(v * .3 + [18, 21, 24][i] * .7)).join(",") + ")";
+}
+function setDark(on) {
+  view.dark = on; saveView();
+  document.documentElement.classList.toggle("dark", on);
+  if (data) { drawPick(); drawTable(); }
+}
 function tint(name) {
   if (art.colors[name]) return art.colors[name];
   const t = data.tabs[0], c = t.chars.find(x => x.name === name), text = c ? c.rows.flat().join("\n") : "";
@@ -508,7 +523,7 @@ function drawPick() {
   box.replaceChildren(...list.map(c => {
     const at = picked.indexOf(c.name);
     const b = el("button", { class: "who", "aria-pressed": String(at >= 0), onclick: () => toggle(c.name) }, face(c.name), el("span", {}, c.name), at >= 0 ? el("b", {}, String(at + 1)) : null);
-    b.style.setProperty("--bg", tint(c.name) || "#fff");
+    b.style.setProperty("--bg", shade(tint(c.name)));
     return b;
   }));
   if (!list.length) box.append(el("span", {}, "없음"));
@@ -534,7 +549,7 @@ function drawTable() {
     const showCount = () => { count.textContent = (rows.length ? progress(tab, c) : "") + (user.notes[name] ? " · 메모" : ""); };
     showCount();
     const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), about ? el("small", { class: "about" }, about) : null, count));
-    const body = el("tbody", {}); body.style.setProperty("--bg", tint(name) || "#fff");
+    const body = el("tbody", {}); body.style.setProperty("--bg", shade(tint(name)));
     const noteRow = extra ? el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, extra.length > 70 || extra.split("\n").length > 3 ? folding(has.join(" · "), extra, GAME.id + "|" + tab.name + "|" + name) : extra))) : null;
     if (!rows.length) {
       body.append(el("tr", {}, th, el("td", { colSpan: show.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
@@ -595,7 +610,7 @@ function drawHome() {
     el("div", { class: "cards" }, ...GAMES.map(g => {
       const n = load("picked", [], "ijalki:" + g.id + ":").length;
       const pic = picture("", g.icon, g.id + "|");
-      pic.style.background = g.iconBg; pic.style.color = g.iconInk;
+      pic.style.background = shade(g.iconBg); if (!view.dark) pic.style.color = g.iconInk;
       return el("button", { class: "game", onclick: () => { location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
     })), el("p", { id: "artNote", class: "status art" }),
     el("h2", {}, "게임 소식 사이트"),
@@ -654,6 +669,7 @@ function openSettings() {
   const small = el("input", { type: "checkbox", id: "small", checked: view.small, onchange: e => { view.small = e.target.checked; saveView(); drawTabs(); } });
   dlg.replaceChildren(el("h2", {}, "설정"),
     el("label", { class: "opt" }, small, "글자 작게 (한 화면에 더 많이 보기)"),
+    el("label", { class: "opt" }, el("input", { type: "checkbox", id: "dark", checked: view.dark, onchange: e => setDark(e.target.checked) }), "다크모드 (어두운 화면)"),
     el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 고친 내용이 안 보이면 눌러 주세요. 체크·메모·그림은 지워지지 않아요." + picCount()),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: e => newest(e.currentTarget) }, "캐시 지우고 새 화면 받기"),
       el("button", { class: "btn", onclick: () => { dlg.close(); getPics(GAME, true); } }, "그림 다시 받기")),
