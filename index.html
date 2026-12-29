@@ -137,9 +137,7 @@ const GAMES = [{
 }];
 /* 첫 화면 아래의 바로가기. 누르면 휴대폰 브라우저에서 열립니다. */
 const LINKS = [
-  ["https://almanac.basearchio.com/", "알마낙", "호요버스 게임 소식"],
-  ["https://almanac.basearchio.com/goods/", "알마낙 굿즈", "공식 굿즈 찾기"],
-  ["https://almanac.basearchio.com/fan/", "알마낙 팬 창작", "팬이 만든 영상과 그림"]
+  ["https://almanac.basearchio.com/", "알마낙", "버전 달력, 호요버스 게임 소식·굿즈"]
 ];
 let GAME = null, KEY = "";
 
@@ -556,7 +554,7 @@ function drawHome() {
       pic.style.background = g.iconBg; pic.style.color = g.iconInk;
       return el("button", { class: "game", onclick: () => { location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
     })), el("p", { id: "artNote", class: "status art" }),
-    el("h2", {}, "소식·굿즈 사이트"),
+    el("h2", {}, "게임 소식 사이트"),
     el("div", { class: "links" }, ...LINKS.map(([href, name, about]) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, el("strong", {}, name), el("small", {}, about))))));
   drawArtNote();
 }
