@@ -518,108 +518,28 @@ async function sheetPics(g, id, ref) {
   if (cover) out[""] = await blob(cover);
   return out;
 }
-/* 장비·깨달음의 그림과 색. 그 탭을 처음 열 때 받고, 그 뒤에는 새 이름이 생기거나 일주일이 지났을 때만 다시 받습니다. */
+/* 장비·깨달음의 색과 그림(구글이 파일에 그림을 넣어 줄 때만). 그 탭을 처음 열 때 받고, 그 뒤에는 새 이름이 생기거나 일주일이 지났을 때만 다시 받습니다. */
 function getRefPics(g, tab, force) {
   const ref = (g.refs || []).find(x => x.name === tab.name), job = g.id + "|#" + tab.name, key = "ijalki:" + g.id + ":pics#" + tab.name, id = sheetId;
   if (!ref || !location.protocol.startsWith("http") || picJobs[job]) return;
   const had = load("", null, key), age = had ? Date.now() - had.at : Infinity;
   if (had) for (const [n, u] of Object.entries(had.urls || {})) if (!(shots.get(job + "|" + n) || {}).url) showUrl(job + "|" + n, u);
-  if (!force && had && had.v === 2 && had.sheet === id && age < WEEK && !(tab.items.some(x => !had.names.includes(x.name)) && age > HOUR)) return;
+  if (!force && had && had.v === 3 && had.sheet === id && age < WEEK && !(tab.items.some(x => !had.names.includes(x.name)) && age > HOUR)) return;
   picNote[g.id] = "그림 받는 중…"; drawArtNote();
   picJobs[job] = (async () => {
     try {
       const { pics, colors } = await sheetPics(g, id, ref), store = await shelf().catch(() => null), urls = {}, names = tab.items.map(x => x.name);
-      let fail = "";
-      if (!names.some(n => pics[n])) await pdfPics(g, id, ref, names).then(p => Object.assign(pics, p)).catch(e => { fail = "그림을 받지 못했어요(" + e.message + ")." + (/[?&]pdf/.test(location.search) ? " " + window.pdfInfo : ""); });
       for (const [n, b] of Object.entries(pics)) {
         if (typeof b === "string") { urls[n] = b; showUrl(job + "|" + n, b); continue; }
         show(job + "|" + n, b);
         if (store) await store.put(shelfKey(job + "|" + n), new Response(b, { headers: { "content-type": b.type } })).catch(() => {});
       }
-      try { localStorage.setItem(key, JSON.stringify({ v: 2, at: fail ? Date.now() - WEEK + HOUR : Date.now(), sheet: id, names, got: Object.keys(pics), urls, colors })); } catch (e) {}
-      picNote[g.id] = fail;
+      try { localStorage.setItem(key, JSON.stringify({ v: 3, at: Date.now(), sheet: id, names, got: Object.keys(pics), urls, colors })); } catch (e) {}
+      picNote[g.id] = "";
     } catch (e) { picNote[g.id] = "그림을 받지 못했어요(" + e.message + "). 탭을 다시 누르면 다시 받아요."; }
     picJobs[job] = null; drawArtNote();
     if (GAME === g && refOf() && refOf().name === tab.name) drawTable();
   })();
-}
-/* 장비·깨달음의 그림은 xlsx에 빠져 있고 PDF에만 들어 있습니다. PDF에서 위에서부터 그려진 그림을 꺼내 이름 순서와 맞춥니다.
-   그림 수와 이름 수가 다르면 잘못 짝지을 수 있으므로 쓰지 않습니다. */
-async function pdfPics(g, id, ref, names) {
-  const r = await fetch("https://docs.google.com/spreadsheets/d/" + id + "/export?format=pdf&gid=" + ref.gid + "&fitw=true&portrait=false&gridlines=false&fzr=false", { credentials: "omit" });
-  if (!r.ok) throw new Error(String(r.status));
-  const buf = new Uint8Array(await r.arrayBuffer()); let s = "";
-  for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
-  const objs = {}, re = /(\d+)\s+\d+\s+obj(?![a-z])/g; let m;
-  while ((m = re.exec(s))) {
-    const from = re.lastIndex, end = s.indexOf("endobj", from), st = s.indexOf("stream", from), has = st >= 0 && (end < 0 || st < end), dict = s.slice(from, has ? st : end < 0 ? undefined : end).replace(/\s+/g, " "), o = { dict };
-    if (has) {
-      let at = st + 6; if (s[at] === "\r") at++; if (s[at] === "\n") at++;
-      const len = /\/Length (\d+)(?! \d+ R)/.exec(dict); o.at = at; o.len = len ? +len[1] : s.indexOf("endstream", at) - at; re.lastIndex = at + o.len;
-    } else if (end >= 0) re.lastIndex = end;
-    objs[m[1]] = o;
-  }
-  for (const o of Object.values(objs)) { const l = /\/Length (\d+) 0 R/.exec(o.dict); if (o.at && l && objs[l[1]]) o.len = parseInt(objs[l[1]].dict, 10) || o.len; }
-  const raw = o => buf.slice(o.at, o.at + o.len), flate = async o => {
-    // 압축 끝에 군더더기가 붙은 파일도 있어, 풀린 데까지만 씁니다.
-    const parts = [], rd = new Blob([raw(o)]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
-    try { for (let x; !(x = await rd.read()).done;) parts.push(x.value); } catch (e) { if (!parts.length) throw new Error("압축을 못 풂"); }
-    let b = new Uint8Array(await new Blob(parts).arrayBuffer());
-    const pred = /\/Predictor (\d+)/.exec(o.dict); if (!pred || +pred[1] < 10) return b;
-    const n = k => +(new RegExp("/" + k + " (\\d+)").exec(o.dict) || [0, 0])[1], bpp = n("Colors") || 1, w = (n("Columns") || 1) * bpp, h = Math.floor(b.length / (w + 1)), out = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0, t = b[y * (w + 1)]; x < w; x++) {
-      const v = b[y * (w + 1) + 1 + x], l = x >= bpp ? out[y * w + x - bpp] : 0, u = y ? out[(y - 1) * w + x] : 0, c = y && x >= bpp ? out[(y - 1) * w + x - bpp] : 0, q = l + u - c, pa = Math.abs(q - l), pb = Math.abs(q - u), pc = Math.abs(q - c);
-      out[y * w + x] = v + (t === 1 ? l : t === 2 ? u : t === 3 ? (l + u) >> 1 : t === 4 ? (pa <= pb && pa <= pc ? l : pb <= pc ? u : c) : 0);
-    }
-    return out;
-  };
-  // 여러 항목을 한 덩어리로 압축해 둔 것(ObjStm)도 풀어 놓습니다.
-  for (const o of Object.values(objs).filter(o => o.at && /\/Type\s*\/ObjStm\b/.test(o.dict))) {
-    const t = new TextDecoder("latin1").decode(await flate(o)), first = +/\/First (\d+)/.exec(o.dict)[1], h = t.slice(0, first).trim().split(/\s+/).map(Number);
-    for (let i = 0; i + 1 < h.length; i += 2) if (!objs[h[i]]) objs[h[i]] = { dict: t.slice(first + h[i + 1], i + 3 < h.length ? first + h[i + 3] : undefined) };
-  }
-  // 사전에서 항목 하나를 꺼냅니다. 다른 곳을 가리키면 따라갑니다.
-  const part = (dict, key) => {
-    const k = new RegExp("/" + key + "\\s*(?=[<\\[\\d/])").exec(dict); if (!k) return "";
-    let p = k.index + k[0].length; const to = /^(\d+) 0 R/.exec(dict.slice(p, p + 20)); if (to) return (objs[to[1]] || { dict: "" }).dict;
-    let depth = 0; const q = p; for (; p < dict.length; p++) { const c = dict.substr(p, 2); if (c === "<<" || c[0] === "[") { depth++; if (c === "<<") p++; } else if (c === ">>" || c[0] === "]") { if (c === ">>") p++; if (--depth <= 0) { p++; break; } } }
-    return dict.slice(q, p);
-  };
-  const refs = t => [...t.matchAll(/(\d+) 0 R/g)].map(x => x[1]), pages = [];
-  const walk = (n, res) => { const o = objs[n]; if (!o) return; const own = part(o.dict, "Resources") || res; if (/\/Type\s*\/Pages\b/.test(o.dict)) refs(part(o.dict, "Kids")).forEach(k => walk(k, own)); else pages.push({ o, res: own }); };
-  const cat = Object.values(objs).find(o => /\/Type\s*\/Catalog\b/.test(o.dict)); if (!cat) throw new Error("PDF 모양이 다름 " + s.slice(0, 8) + " " + Object.keys(objs).length);
-  walk(/\/Pages (\d+) 0 R/.exec(cat.dict)[1], "");
-  const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
-  const num = (d, k) => +(new RegExp("/" + k + " (\\d+)").exec(d) || [0, 0])[1];
-  const draws = [];
-  const run = async (o, res, base, page, deep) => {
-    const xo = {}; for (const x of part(res, "XObject").matchAll(/\/([^\s/<>\[\]]+)\s+(\d+) 0 R/g)) xo[x[1]] = x[2];
-    const text = new TextDecoder("latin1").decode(/FlateDecode/.test(o.dict) ? await flate(o) : raw(o)), stack = []; let ctm = base;
-    for (const x of text.matchAll(/(?:^|\s)(?:(q)|(Q)|((?:[-+.\d]+\s+){6})cm|\/(\S+)\s+Do)(?=\s|$)/g)) {
-      if (x[1]) stack.push(ctm); else if (x[2]) ctm = stack.pop() || base; else if (x[3]) ctm = mul(x[3].trim().split(/\s+/).map(Number), ctm);
-      else { const t = objs[xo[x[4]]]; if (!t) continue; if (/\/Subtype\s*\/Image\b/.test(t.dict)) draws.push({ o: t, page, x: ctm[4] + ctm[0] / 2, y: ctm[5] + ctm[3] / 2, id: xo[x[4]], w: ctm[0], h: ctm[3] }); else if (deep < 4) await run(t, part(t.dict, "Resources") || res, ctm, page, deep + 1); }
-    }
-  };
-  for (const [i, p] of pages.entries()) for (const c of refs(/\/Contents\s*(\[[^\]]*\]|\d+ 0 R)/.exec(p.o.dict)[1])) await run(objs[c], p.res, [1, 0, 0, 1, 0, 0], i, 0);
-  draws.sort((a, b) => a.page - b.page || b.y - a.y);
-  window.pdfInfo = pages.length + "쪽 " + names.length + "개 / " + draws.map(d => [d.page, d.id, d.x | 0, d.y | 0, d.w | 0, d.h | 0, num(d.o.dict, "Width"), num(d.o.dict, "Height")].join(",")).join(" ");
-  let list = draws; if (list.length !== names.length && list.length) list = draws.filter(d => d.o !== draws[0].o);
-  if (list.length !== names.length) throw new Error("그림 " + list.length + "개, 이름 " + names.length + "개");
-  const pixels = async o => {   // 흑백이나 색 값을 RGBA로
-    const w = num(o.dict, "Width"), h = num(o.dict, "Height"), cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d");
-    if (/DCTDecode/.test(o.dict)) { const u = URL.createObjectURL(new Blob([raw(o)], { type: "image/jpeg" })), i = new Image(); i.src = u; await i.decode(); c.drawImage(i, 0, 0, w, h); URL.revokeObjectURL(u); return { cv, c, w, h }; }
-    const b = await flate(o), n = b.length / (w * h) | 0, d = c.createImageData(w, h); if (n !== 1 && n !== 3) throw new Error("모르는 그림 형식 " + o.dict.slice(0, 160).replace(/\s+/g, " "));
-    for (let i = 0; i < w * h; i++) { d.data[i * 4] = b[i * n]; d.data[i * 4 + 1] = b[i * n + (n > 1 ? 1 : 0)]; d.data[i * 4 + 2] = b[i * n + (n > 1 ? 2 : 0)]; d.data[i * 4 + 3] = 255; }
-    c.putImageData(d, 0, 0); return { cv, c, w, h };
-  };
-  const out = {};
-  for (const [i, d] of list.entries()) {
-    const a = await pixels(d.o), k = /\/SMask (\d+) 0 R/.exec(d.o.dict);
-    if (k) { const b = await pixels(objs[k[1]]), f = document.createElement("canvas"); f.width = a.w; f.height = a.h; const fc = f.getContext("2d"); fc.drawImage(b.cv, 0, 0, a.w, a.h); const al = fc.getImageData(0, 0, a.w, a.h).data, px = a.c.getImageData(0, 0, a.w, a.h); for (let j = 0; j < al.length; j += 4) px.data[j + 3] = al[j]; a.c.putImageData(px, 0, 0); }
-    const z = Math.min(1, 200 / Math.max(a.w, a.h)), small = document.createElement("canvas"); small.width = Math.max(1, a.w * z); small.height = Math.max(1, a.h * z); small.getContext("2d").drawImage(a.cv, 0, 0, small.width, small.height);
-    out[names[i]] = await new Promise(res => small.toBlob(res, "image/png"));
-  }
-  return out;
 }
 /* xlsx는 zip 파일입니다. 파일 이름마다 내용을 풀어 주는 함수를 돌려줍니다. */
 function unzip(buf) {
