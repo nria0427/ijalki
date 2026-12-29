@@ -26,7 +26,7 @@ jobs:
       - name: 시트에서 그림 주소 모으기
         run: |
           mkdir -p site
-          cp index.html wuwa.jpg probe.html site/
+          cp index.html wuwa.jpg site/
           python3 - <<'PY'
           import json, os, re, urllib.request
           from html.parser import HTMLParser
