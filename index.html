@@ -229,7 +229,6 @@ function save(k, v) {
   try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; }
   catch (e) { alert("브라우저 저장 공간이 부족하거나 막혀 있어서 저장하지 못했어요."); return false; }
 }
-let undoPick = null, undoChecks = null, undoNone = null;   // 모두 빼기·체크 초기화 직전의 내용
 let user, picked, solo, data, art, sheetId;
 const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
 const emptyArt = { colors: {}, fills: {} };
@@ -240,7 +239,7 @@ function useGame(g) {
   GAME = g; KEY = "ijalki:" + g.id + ":";
   user = Object.assign({ checks: {}, notes: {}, images: {}, none: {} }, load("user", {}));   // none: 미보유로 표시한 캐릭터
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
-  solo = load("solo", ""); undoPick = undoChecks = undoNone = null; undoOne.clear(); oldMany();
+  solo = load("solo", ""); undoOne.clear(); oldMany();
   data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
   art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 배경색과, 구글이 비워 보내는 칸
   sheetId = load("sheetId", "") || g.sheetId;        // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
@@ -641,36 +640,36 @@ function shown() {
   return n ? [n] : [];
 }
 function toggle(name) {
-  if (state.marking) { if (user.none[name]) delete user.none[name]; else user.none[name] = 1; undoNone = null; save("user", user); drawTable(); return; }
-  undoPick = null;
+  if (state.marking) { if (user.none[name]) delete user.none[name]; else user.none[name] = 1; save("user", user); drawTable(); return; }
   if (view.one) { solo = name; save("solo", solo); }
   else { picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name); save("picked", picked); }
   drawPick(); if (view.one) $("pane").scrollTo(0, 0); drawTable();
 }
-/* 고른 캐릭터를 모두 빼고, 다른 캐릭터를 누르기 전까지는 같은 버튼으로 되돌립니다. */
 function clearPick() {
-  if (undoPick) { [picked, solo] = undoPick; undoPick = null; } else { undoPick = [picked, solo]; picked = []; solo = ""; }
-  save("picked", picked); save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable();
+  picked = []; solo = ""; save("picked", picked); save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable();
 }
-/* 지금 게임의 체크를 모두 풉니다. 새로 체크하거나 게임을 나가기 전까지는 같은 버튼으로 되돌립니다. */
+/* 한꺼번에 지우는 일은 먼저 물어봅니다. */
+function ask(text, yes, run) {
+  dlg.onclose = null;
+  dlg.replaceChildren(el("h2", { tabindex: "-1", autofocus: "" }, text), el("div", { class: "acts" }, el("button", { class: "btn out", onclick: () => { dlg.close(); run(); } }, yes), el("button", { class: "btn", onclick: () => dlg.close() }, "취소")));
+  dlg.showModal();
+}
+/* 지금 게임의 체크를 모두 풉니다. */
 function resetChecks() {
-  if (undoChecks) { user.checks = undoChecks; undoChecks = null; } else { undoChecks = user.checks; user.checks = {}; } undoOne.clear();
-  save("user", user); drawTable(); drawClear();
+  ask("체크 " + Object.keys(user.checks).length + "개를 모두 풀까요?", "모두 풀기", () => { user.checks = {}; undoOne.clear(); save("user", user); drawTable(); drawClear(); });
 }
 function drawClear() {
   const out = $("clear"), wipe = $("wipe"); if (!out || !wipe) return;
-  out.hidden = !(picked.length || undoPick); out.textContent = undoPick ? "되돌리기" : "모두 빼기 (" + picked.length + "명)";
-  wipe.hidden = !(undoChecks || Object.keys(user.checks).length); wipe.textContent = undoChecks ? "체크 되돌리기" : "체크 초기화";
+  out.hidden = !picked.length; out.textContent = "모두 빼기 (" + picked.length + "명)"; wipe.hidden = !Object.keys(user.checks).length;
 }
 /* 미보유 고르기를 켜면, 위 목록을 누를 때 고르는 대신 미보유 표시만 바뀝니다. */
 function drawLack() {
   const b = $("lack"); b.textContent = state.marking ? "고르기 끝" : "미보유 고르기"; b.classList.toggle("on", !!state.marking);
   $("pick").classList.toggle("marking", !!state.marking);
 }
-/* 지금 게임의 미보유 표시를 모두 풉니다. 새로 표시하거나 게임을 나가기 전까지는 같은 버튼으로 되돌립니다. */
+/* 지금 게임의 미보유 표시를 모두 풉니다. */
 function clearLack() {
-  if (undoNone) { user.none = undoNone; undoNone = null; } else { undoNone = user.none; user.none = {}; }
-  save("user", user); drawTable();
+  ask("미보유 " + Object.keys(user.none).length + "명을 모두 풀까요?", "모두 풀기", () => { user.none = {}; save("user", user); drawTable(); });
 }
 /* 체크가 다 된 캐릭터는 위 목록의 이름 칸을 초록으로(지금 보고 있는 탭 기준), 미보유는 빨강으로 칠합니다. */
 function isFull(tab, name) {
@@ -678,7 +677,7 @@ function isFull(tab, name) {
   const [n, all] = progress(tab, c).split("/").map(Number); return all > 0 && n === all;
 }
 function markDone() {
-  const b0 = $("lack0"); if (b0) { b0.hidden = $("lack").hidden || !(undoNone || Object.keys(user.none).length); b0.textContent = undoNone ? "되돌리기" : "미보유 초기화"; }
+  const b0 = $("lack0"); if (b0) b0.hidden = $("lack").hidden || !Object.keys(user.none).length;
   const tab = data && data.tabs[state.tab]; if (!tab) return;
   document.querySelectorAll("#pick .who").forEach(b => {
     const no = !!user.none[b.dataset.name], on = !no && isFull(tab, b.dataset.name); b.classList.toggle("done", on); b.classList.toggle("lacking", no);
@@ -703,7 +702,7 @@ function buildShell() {
         el("div", { class: "find" },
           el("input", { class: "fld", type: "search", placeholder: "이름 검색", "aria-label": "캐릭터 이름 검색", oninput: e => { state.q = e.target.value; drawPick(); } }),
           opt("포지션", "role", "role"), opt("속성", "el", "elem")),
-        el("div", { class: "row" }, el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"), el("div", { class: "wipes" }, el("button", { id: "clear", class: "btn", hidden: true, onclick: clearPick }), el("button", { id: "wipe", class: "btn", hidden: true, onclick: resetChecks }))),
+        el("div", { class: "row" }, el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"), el("div", { class: "wipes" }, el("button", { id: "clear", class: "btn", hidden: true, onclick: clearPick }), el("button", { id: "wipe", class: "btn", hidden: true, onclick: resetChecks }, "체크 초기화"))),
         el("div", { id: "pick", class: "pick", role: "group", "aria-label": "캐릭터 고르기" })),
       el("div", { id: "refbar", class: "find ref", hidden: true },
         el("input", { class: "fld", type: "search", placeholder: "이름·효과 검색", "aria-label": "이름이나 효과 검색", oninput: e => { state.rq = e.target.value; drawTable(); } }),
@@ -808,7 +807,7 @@ function drawTable() {
             const on = user.checks[id] !== v;
             if (on) user.checks[id] = v; else delete user.checks[id];
             if (note) note.remove();
-            e.currentTarget.setAttribute("aria-pressed", String(on)); undoChecks = null; undoOne.delete(name); save("user", user); showCount(); tool.draw(); markDone(); drawClear();
+            e.currentTarget.setAttribute("aria-pressed", String(on)); undoOne.delete(name); save("user", user); showCount(); tool.draw(); markDone(); drawClear();
           } }, el("span", {}, v, note)));
         }
         tr.append(td);
@@ -833,20 +832,24 @@ function iconButton(icon, label, cls, onclick, text) {
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[icon] + "</svg>"; if (text) b.append(text);
   return b;
 }
-/* 표 안의 체크 버튼. 하나도 없으면 모두 체크, 있으면 모두 해제이고, 누른 직후에만 옆에 되돌리기가 나옵니다. */
-const undoOne = new Map();
+/* 표 안의 체크 버튼. 하나도 없으면 모두 체크, 있으면 모두 해제이고, 누른 직후 5초 동안만 옆에 되돌리기가 나옵니다. */
+const undoOne = new Map(); let undoTimer = 0;
+function keepUndo(name, was) {
+  undoOne.clear(); undoOne.set(name, was); clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { undoOne.clear(); document.querySelectorAll("#pane .tool .wide").forEach(b => b.remove()); }, 5000);
+}
 function checkTool(name, tab, c) {
   const box = el("span", { class: "tool" }), cells = [];
   c.rows.forEach((r, i) => r.forEach((v, j) => { if (v && !isInfo(keyOf(tab.heads[j]))) cells.push([checkId(name, tab, i, tab.heads[j]), v]); }));
   const put = list => {
     list.forEach(([id, v]) => { if (v === undefined) delete user.checks[id]; else user.checks[id] = v; });
-    undoChecks = null; save("user", user); drawTable(); drawClear();
+    save("user", user); drawTable(); drawClear();
     const b = [...document.querySelectorAll("#pane tbody")].find(t => t.dataset.name === name); if (b && b.querySelector(".tool button")) b.querySelector(".tool button").focus({ preventScroll: true });
   };
   box.draw = () => {
     const had = cells.some(([id]) => user.checks[id] !== undefined), kept = undoOne.get(name), now = () => cells.map(([id]) => [id, user.checks[id]]);
     box.replaceChildren(...(cells.length ? [
-      had ? iconButton("none", name + " 체크 모두 해제", "", () => { undoOne.set(name, now()); put(cells.map(([id]) => [id])); }) : iconButton("all", name + " 모두 체크", "go", () => { undoOne.set(name, now()); put(cells); }),
+      had ? iconButton("none", name + " 체크 모두 해제", "", () => { keepUndo(name, now()); put(cells.map(([id]) => [id])); }) : iconButton("all", name + " 모두 체크", "go", () => { keepUndo(name, now()); put(cells); }),
       kept ? iconButton("undo", name + " 체크 되돌리기", "wide", () => { undoOne.delete(name); put(kept); }, "되돌리기") : null].filter(Boolean) : []));
   };
   box.draw(); return box;
