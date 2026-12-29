@@ -350,6 +350,21 @@ function joinHeads(rows, h, nc) {
   }
   return { out, skip: k };
 }
+/* 제목 하나 아래에 칸이 둘로 나뉜 곳은 왼쪽 칸과 합칩니다. 비고 칸에서 "체력 | 17000+"처럼 짝이 있는 것은 체크할 수 있는 수치 칸으로 뺍니다. */
+function pairUp(heads, body) {
+  const more = [];
+  for (let j = heads.length - 1; j > 0; j--) {
+    if (!heads[j].startsWith("제목 없는 ") || heads[j - 1].startsWith("제목 없는 ")) continue;
+    const info = GAME.noteHeads.some(n => sameHead(heads[j - 1], n)), join = v => [v[j - 1], v[j]].filter(Boolean).join(" ");
+    if (info) { heads[j] = "권장 수치 · " + heads[j - 1]; more.push(heads[j]); }
+    for (const { vals: v } of body) {
+      if (info) { if (v[j]) { v[j] = join(v); v[j - 1] = ""; } }
+      else { v[j - 1] = join(v); v.splice(j, 1); }
+    }
+    if (!info) heads.splice(j, 1);
+  }
+  return more;
+}
 /* 표를 읽어 캐릭터별 줄로 묶습니다. 이름이 수치의 위, 아래, 같은 줄 중 어디에 있는지 스스로 판단합니다. */
 function parseTab(rows, tab) {
   const h = rows.findIndex(r => r.some(v => GAME.nameHeads.includes(v)));
@@ -368,6 +383,7 @@ function parseTab(rows, tab) {
   const known = tab === GAME.tabs[0] && sheetId === GAME.sheetId && art.heads || {}, line = t => GAME.site ? t.replace(/\s+/g, " ").trim() : t;
   const heads = cols.map(i => line(known[i] && !(rows[h][i] || sub[i]) ? known[i] : (GAME.subNames || {})[sub[i]] || sub[i] || rows[h][i] || "") || (lost ? tab.lostHead : "제목 없는 " + (i + 1) + "번째 칸"));
   const body = below.filter(r => r.some(Boolean)).map(r => ({ name: (r[nc] || "").replace(/\s+/g, " ").replace(/^이미지$/, ""), vals: cols.map(i => r[i] || "") }));
+  const more = GAME.site && (joined || Object.keys(known).length) ? pairUp(heads, body) : [];
   for (const x of body) x.n = x.vals.filter(Boolean).length;
   const few = Math.min(3, cols.length), first1 = GAME.startHead ? heads.findIndex(t => sameHead(t, GAME.startHead)) : -1, notes = [];
   // 제목과 첫 캐릭터 사이에 적힌 안내 글은 유의사항으로 옮깁니다.
@@ -415,7 +431,7 @@ function parseTab(rows, tab) {
       nameBelow = lo > up;
     }
   }
-  return { name: tab.name, raw: rows[h].join("|"), guide: rows.slice(0, h).flat().filter(Boolean).concat(notes).join("\n"), nameHead: rows[h][nc], heads, chars: build(nameBelow) };
+  return { name: tab.name, raw: rows[h].join("|"), guide: rows.slice(0, h).flat().filter(Boolean).concat(notes).join("\n"), nameHead: rows[h][nc], heads, more, chars: build(nameBelow) };
 }
 /* 장비, 깨달음처럼 찾아보는 표를 읽습니다. 수치 줄 다음에 이름 줄이 오거나 한 줄에 같이 있습니다. */
 function parseRef(rows, ref) {
@@ -876,7 +892,8 @@ function drawTable() {
   const tab = data.tabs[state.tab] || data.tabs[0], names = shown().filter(n => data.tabs.some(t => t.chars.some(c => c.name === n)));
   const foot = el("div", { class: "guide" }, tab.guide ? folding("유의사항", tab.guide, "guide") : null, el("p", {}, "출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, GAME.source)));
   if (!names.length) { pane.replaceChildren(el("p", { class: "empty" }, "위에서 캐릭터를 누르면 그 캐릭터의 시트만 여기에 나와요. 여러 명을 누르면 누른 순서대로 이어져요."), foot); return; }
-  const show = tab.heads.map((h, j) => j).filter(j => !isInfo(keyOf(tab.heads[j])));
+  const show = tab.heads.map((h, j) => j).filter(j => !isInfo(keyOf(tab.heads[j])))
+    .filter(j => !(tab.more || []).includes(tab.heads[j]) || tab.chars.some(c => names.includes(c.name) && c.rows.some(r => r[j])));
   const bodies = names.map(name => {
     const c = tab.chars.find(v => v.name === name);
     // 점검 대상 칸에 내용이 있는 줄만 표에 남깁니다. i는 체크를 저장할 때 쓰는 원래 줄 번호입니다.
