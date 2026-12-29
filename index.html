@@ -57,10 +57,12 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .reftable .name b{position:absolute;z-index:1;top:0;left:0;display:flex;align-items:center;gap:1px;min-width:22px;padding:1px 6px 1px 3px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .reftable .info{white-space:pre-line;width:max-content;max-width:min(300px,70vw);margin:auto;word-break:keep-all;overflow-wrap:anywhere}
 .one{display:flex;align-items:center;gap:8px;width:max-content;min-height:36px;margin:-4px 0 4px;white-space:nowrap;font-size:14px;cursor:pointer}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
 .wipes{display:flex;gap:6px;margin:-4px 0 4px}
 .wipes .btn{min-height:34px;padding:0 9px;font-size:13px;white-space:nowrap}
-.wipes [hidden]{display:none}
+.wipes .btn:disabled,.line .btn:disabled{opacity:.4;cursor:default}
+#clear{min-width:112px;font-variant-numeric:tabular-nums}
+#lack{min-width:82px}
 .one input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 @media (min-width:820px){.pick{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,64px)}.find{max-width:560px}}
@@ -176,6 +178,7 @@ dialog h2{font-size:18px;margin:0 0 10px;outline:0}
 .out{border-color:var(--bad);color:var(--bad)}
 dialog h3{font-size:15px;margin:18px 0 4px}
 dialog p{margin:0 0 8px;font-size:14px;color:var(--dim)}
+dialog .gone{color:var(--ink)}
 dialog textarea,dialog .fld{width:100%;font-size:16px}
 dialog textarea{min-height:120px;border:1px solid var(--soft);border-radius:6px;padding:10px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -652,9 +655,9 @@ function clearPick() {
   picked = []; solo = ""; save("picked", picked); save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable();
 }
 /* 한꺼번에 지우는 일은 먼저 물어봅니다. */
-function ask(text, yes, run) {
+function ask(text, yes, run, more = [], extra = []) {
   dlg.onclose = null;
-  dlg.replaceChildren(el("h2", { tabindex: "-1", autofocus: "" }, text), el("div", { class: "acts" }, el("button", { class: "btn out", onclick: () => { dlg.close(); run(); } }, yes), el("button", { class: "btn", onclick: () => dlg.close() }, "취소")));
+  dlg.replaceChildren(el("h2", { tabindex: "-1", autofocus: "" }, text), ...more, el("div", { class: "acts" }, el("button", { class: "btn out", onclick: () => { dlg.close(); run(); } }, yes), el("button", { class: "btn", onclick: () => dlg.close() }, "취소"), ...extra));
   dlg.showModal();
 }
 /* 지금 게임의 체크를 모두 풉니다. */
@@ -663,7 +666,8 @@ function resetChecks() {
 }
 function drawClear() {
   const out = $("clear"), wipe = $("wipe"); if (!out || !wipe) return;
-  out.hidden = !picked.length; out.textContent = "모두 빼기 (" + picked.length + "명)"; wipe.hidden = !Object.keys(user.checks).length;
+  // 지울 것이 없어도 자리는 그대로 두고 흐리게만 합니다.
+  out.disabled = !picked.length; out.textContent = "모두 빼기 (" + picked.length + "명)"; wipe.disabled = !Object.keys(user.checks).length;
 }
 /* 미보유 고르기를 켜면, 위 목록을 누를 때 고르는 대신 미보유 표시만 바뀝니다. */
 function drawLack() {
@@ -680,7 +684,7 @@ function isFull(tab, name) {
   const [n, all] = progress(tab, name).split("/").map(Number); return all > 0 && n === all;
 }
 function markDone() {
-  const b0 = $("lack0"); if (b0) b0.hidden = $("lack").hidden || !Object.keys(user.none).length;
+  const b0 = $("lack0"); if (b0) { b0.hidden = $("lack").hidden; b0.disabled = !Object.keys(user.none).length; }
   const tab = data && data.tabs[state.tab]; if (!tab) return;
   document.querySelectorAll("#pick .who").forEach(b => {
     const no = !!user.none[b.dataset.name], on = !no && isFull(tab, b.dataset.name); b.classList.toggle("done", on); b.classList.toggle("lacking", no);
@@ -699,13 +703,13 @@ function buildShell() {
     el("div", { class: "bar" },
       el("div", { class: "top" }, el("button", { class: "btn home", onclick: goHome }, "← 게임"), el("h1", {}, GAME.title),
         el("button", { class: "btn", "aria-label": "새로고침", onclick: e => newest(e.currentTarget) }, "↻"), el("button", { class: "btn", onclick: openSettings }, "설정")),
-      el("div", { class: "line" }, el("p", { id: "status", class: "status", role: "status" }), el("button", { id: "lack", class: "btn", onclick: () => { state.marking = !state.marking; drawLack(); } }, "미보유 고르기"), el("button", { id: "lack0", class: "btn", hidden: true, onclick: clearLack }, "미보유 초기화")),
+      el("div", { class: "line" }, el("p", { id: "status", class: "status", role: "status" }), el("button", { id: "lack", class: "btn", onclick: () => { state.marking = !state.marking; drawLack(); } }, "미보유 고르기"), el("button", { id: "lack0", class: "btn", onclick: clearLack }, "미보유 초기화")),
         el("p", { id: "artNote", class: "status art" }),
       el("div", { id: "chooser" },
         el("div", { class: "find" },
           el("input", { class: "fld", type: "search", placeholder: "이름 검색", "aria-label": "캐릭터 이름 검색", oninput: e => { state.q = e.target.value; drawPick(); } }),
           opt("포지션", "role", "role"), opt("속성", "el", "elem")),
-        el("div", { class: "row" }, el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"), el("div", { class: "wipes" }, el("button", { id: "clear", class: "btn", hidden: true, onclick: clearPick }), el("button", { id: "wipe", class: "btn", hidden: true, onclick: resetChecks }, "체크 초기화"))),
+        el("div", { class: "row" }, el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"), el("div", { class: "wipes" }, el("button", { id: "clear", class: "btn", onclick: clearPick }), el("button", { id: "wipe", class: "btn", onclick: resetChecks }, "체크 초기화"))),
         el("div", { id: "pick", class: "pick", role: "group", "aria-label": "캐릭터 고르기" })),
       el("div", { id: "refbar", class: "find ref", hidden: true },
         el("input", { class: "fld", type: "search", placeholder: "이름·효과 검색", "aria-label": "이름이나 효과 검색", oninput: e => { state.rq = e.target.value; drawTable(); } }),
@@ -1190,9 +1194,30 @@ function openSettings() {
     ...(GAME ? [
     el("h3", {}, "시트 주소 바꾸기"), el("p", {}, "시트가 새 주소로 옮겨졌을 때 붙여넣으세요. 이 기기에만 적용돼요."), url,
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => changeSheet(url.value) }, "이 주소로 바꾸기"),
-      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null)] : [el("p", { style: "margin-top:18px" }, "시트 주소 바꾸기는 각 게임 화면의 설정에 있어요.")]),
+      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null)] : [el("h3", {}, "처음 상태로 돌리기"), el("p", {}, "고른 캐릭터, 체크, 메모, 미보유, 고정을 지워요. 누르면 먼저 물어봐요."),
+    el("div", { class: "acts" }, ...[...GAMES, WUWA].map(g => el("button", { class: "btn", onclick: () => { dlg.close(); resetGames([g], g.name + (/[가-힣]$/.test(g.name) && (g.name.charCodeAt(g.name.length - 1) - 44032) % 28 ? "을" : "를")); } }, g.name)), el("button", { class: "btn out", onclick: () => { dlg.close(); resetGames([...GAMES, WUWA], "모든 게임을"); } }, "전체")),
+    el("p", { style: "margin-top:18px" }, "시트 주소 바꾸기는 각 게임 화면의 설정에 있어요.")]),
     el("div", { class: "acts", style: "margin-top:20px" }, el("button", { class: "btn", onclick: () => dlg.close() }, "닫기")));
   dlg.showModal();
+}
+
+/* 처음 상태로 돌리기: 화면 설정, 시트 주소, 시트에서 받은 그림은 남깁니다. */
+function kept(g) {
+  const k = "ijalki:" + g.id + ":", u = load("user", {}, k), n = o => Object.keys(o || {}).length;
+  const pins = Object.keys(localStorage).filter(x => x.startsWith(k + "pins#")), pinned = pins.reduce((a, x) => a + load(x, [], "").length, 0);
+  const list = g === WUWA ? [[load("picked", [], k).length ? "최근 본 캐릭터" : "", ""]] : [["고른 캐릭터", load("picked", [], k).length, "명"], ["체크", n(u.checks), "개"], ["메모", n(u.notes), "개"], ["미보유", n(u.none), "명"], ["고정한 장비·깨달음", pinned, "개"], ["등록한 그림", n(u.images), "개"]];
+  return { g, pins, text: list.filter(([a, b]) => a && b !== 0).map(([a, b = "", c = ""]) => (a + " " + b + c).trim()).join(", ") };
+}
+function resetGames(games, title) {
+  const list = games.map(kept).filter(x => x.text);
+  if (!list.length) { alert("지울 것이 없어요. 이미 처음 상태예요."); return; }
+  ask(title + " 처음 상태로 돌릴까요?", "처음 상태로", () => {
+    list.forEach(({ g, pins }) => {
+      const k = "ijalki:" + g.id + ":"; [...["user", "picked", "solo", "many"].map(x => k + x), ...pins].forEach(x => localStorage.removeItem(x));
+      if (g === WUWA) localStorage.setItem(k + "at", JSON.stringify(Date.now()));   // 위키 화면에 남은 예전 기록보다 새 것으로 칩니다.
+    });
+    drawHome();
+  }, [el("p", {}, "아래 내용이 지워지고 되살릴 수 없어요."), ...list.map(x => el("p", { class: "gone" }, el("strong", {}, x.g.name), " " + x.text)), el("p", {}, "다크모드, 글자 크기, 시트 주소는 그대로예요.")], [el("button", { class: "btn", onclick: backup }, "백업 저장")]);
 }
 
 /* ---------- 이미지·백업 ---------- */
