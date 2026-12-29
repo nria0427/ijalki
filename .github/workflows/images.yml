@@ -1,0 +1,110 @@
+name: 이잘키 앱 올리기와 그림 주소 갱신
+
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */3 * * *"   # 3시간마다
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 시트에서 그림 주소 모으기
+        run: |
+          mkdir -p site
+          cp index.html site/
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request
+          from html.parser import HTMLParser
+
+          URL = os.environ.get("SHEET_HTML") or (
+              "https://docs.google.com/spreadsheets/d/"
+              "1zdtT4Qj5TkNs_Hga9unXHWKlUKSkoZ_mgM2XCM-BZ7o/htmlview/sheet?headers=true&gid=0")
+
+          class Rows(HTMLParser):
+              """줄마다 첫 칸의 글자, 그림 주소, 세로로 합쳐진 줄 수를 모은다."""
+              def __init__(self):
+                  super().__init__()
+                  self.rows, self.cell = [], -1
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if tag == "tr":
+                      self.rows.append({"text": "", "img": "", "span": 1, "cls": ""}); self.cell = -1
+                  elif tag == "td" and self.rows:
+                      self.cell += 1
+                      if self.cell == 0:
+                          self.rows[-1]["span"] = int(a.get("rowspan") or 1)
+                          self.rows[-1]["cls"] = a.get("class") or ""
+                  elif tag == "img" and self.rows and self.cell == 0:
+                      self.rows[-1]["img"] = a.get("src") or ""
+              def handle_data(self, data):
+                  if self.rows and self.cell == 0:
+                      self.rows[-1]["text"] += data
+
+          def collect(html):
+              p = Rows(); p.feed(html)
+              found, colors = {}, {}
+              # 시트 배경색은 .s12{background-color:#...} 같은 모양 설정에 들어 있다.
+              bg = {}
+              for cls, css in re.findall(r"\.(s\d+)\s*\{([^}]*)\}", html):
+                  m = re.search(r"background-color:\s*(#[0-9a-fA-F]{3,8}|rgb\([\d, ]+\))", css)
+                  if m:
+                      bg[cls] = m.group(1)
+              start = next((i for i, r in enumerate(p.rows) if " ".join(r["text"].split()).startswith("캐릭")), -1)
+              first = next((r for r in p.rows[start + 1:] if r["img"] or r["text"].strip()), None)
+              name_above = bool(first and not first["img"])   # 이름이 그림 위에 있는 표
+              for i, r in enumerate(p.rows):
+                  if i <= start or not r["img"].startswith("https://"):
+                      continue
+                  # 캐릭터 이름은 그림 칸 바로 아래(또는 바로 위)에 있다.
+                  if name_above:
+                      near = p.rows[max(start + 1, i - 3):i][::-1]
+                  else:
+                      near = p.rows[i + r["span"]: i + r["span"] + 3]
+                  name = ""
+                  for b in near:
+                      if b["img"]:
+                          break
+                      name = " ".join(b["text"].split())
+                      if name:
+                          break
+                  if name:
+                      found[name] = re.sub(r"=w\d+-h\d+$", "=s240", r["img"])
+                      color = next((bg[c] for c in r["cls"].split() if c in bg), "")
+                      if color:
+                          colors[name] = color
+              return found, colors
+
+          images, colors = {}, {}
+          try:
+              req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0"})
+              with urllib.request.urlopen(req, timeout=60) as res:
+                  images, colors = collect(res.read().decode("utf-8"))
+          except Exception as e:
+              print("시트를 읽지 못했습니다:", e)
+          print("그림 주소", len(images), "개, 배경색", len(colors), "개:", ", ".join(images))
+          if not images and os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+              sys.exit("그림 주소를 찾지 못해 기존 앱을 그대로 둡니다.")
+          with open("site/images.json", "w", encoding="utf-8") as f:
+              json.dump({"images": images, "colors": colors}, f, ensure_ascii=False)
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
