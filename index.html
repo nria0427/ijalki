@@ -982,12 +982,26 @@ const WUWA = { id: "ww", name: "명조", icon: "명조", cover: "wuwa.jpg", icon
   url: "https://arca.live/w/wutheringwaves/%EC%9D%B4%EC%A0%95%EB%8F%84%EB%A9%B4%20%EC%9E%98%ED%82%A4%EC%9B%A0%EB%8B%A4%ED%91%9C" };
 function wikiView(opts) {
   // 앱은 명조 화면을 숨겨 두었다가 다시 씁니다. 화면을 고쳤거나 연 지 10분이 지났으면 위키를 새로 엽니다.
-  if (window.__ijk) { if (window.__ijkV === opts.v && Date.now() - window.__ijkAt < 6e5) window.__ijk(opts); else location.reload(); return; }
+  if (window.__ijk) { if (window.__ijkV === opts.v && Date.now() - window.__ijkAt < 6e5) window.__ijk(opts); else { cover(); location.reload(); } return; }
   window.__ijkOpts = opts; window.__ijkV = opts.v; window.__ijkAt = Date.now();
   if (window.__ijkWait || !decodeURIComponent(location.pathname).includes("잘키웠다표")) return;
-  window.__ijkWait = true;
-  let n = 0;
-  const timer = setInterval(() => { if (document.readyState !== "loading" && build() || ++n > 300) clearInterval(timer); }, 200);
+  window.__ijkWait = true; cover();
+  let n = 0, idle = 0;
+  // 준비되면 이잘키 화면을 만들고, 만들 수 없으면(사람 확인 화면, 오류 화면 등) 덮개를 걷어 원래 화면을 보여 줍니다.
+  const timer = setInterval(() => {
+    if (document.readyState === "complete") idle++;
+    if (++n > 600) clearInterval(timer);
+    if (idle > 20 || n > 100) uncover();
+    if (document.readyState !== "loading" && build()) clearInterval(timer);
+  }, 100);
+  /* 위키의 원래 화면과 사진이 하나씩 뜨는 모습이 비치지 않게 덮어 둡니다. */
+  function cover() {
+    if (window.__ijkCover || !document.documentElement) return;
+    const d = window.__ijkCover = document.createElement("div"); d.id = "ijk-cover"; d.textContent = "명조 이잘키를 여는 중…"; d.setAttribute("role", "status");
+    d.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;font:16px sans-serif;" + (opts.dark ? "background:#1b2024;color:#a5afb7" : "background:#f3f5f6;color:#555f66");
+    document.documentElement.append(d);
+  }
+  function uncover() { if (window.__ijkCover) { window.__ijkCover.remove(); window.__ijkCover = null; } }
   const clean = t => (t || "").replace(/\s+/g, " ").trim();
   const make = (tag, cls, text, on) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (on) e.addEventListener("click", on); return e; };
   function build() {
@@ -1191,6 +1205,11 @@ function wikiView(opts) {
     }
     window.__ijk = o => { window.__ijkOpts = o; take(o.state); document.documentElement.classList.toggle("ijk-dark", !!o.dark); drawPick(); drawPane(); };
     window.__ijk(window.__ijkOpts); window.scrollTo(0, 0);
+    // 화면에 보이는 사진이 다 뜨면 덮개를 걷습니다. 늦어도 2.5초 뒤에는 걷습니다.
+    const since = Date.now(), look = setInterval(() => {
+      if (Date.now() - since < 2500 && [...pick.children].slice(0, 14).some(b => b.char.pic && !b.querySelector("img"))) return;
+      clearInterval(look); uncover();
+    }, 50);
     return true;
   }
 }
