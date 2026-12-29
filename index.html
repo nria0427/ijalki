@@ -52,6 +52,9 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .who b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .face{display:grid;place-items:center;height:56px;font-size:22px;font-weight:700;overflow:hidden;background:var(--bg,var(--paper))}
 .face img{width:100%;height:100%;object-fit:contain;display:block}
+.where{position:relative;height:0;z-index:4}
+.where span{position:absolute;right:12px;bottom:10px;padding:4px 10px;border-radius:14px;background:var(--accent);color:var(--on-accent);font-size:14px;font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums;pointer-events:none}
+.where span[hidden]{display:none}
 .pane{flex:1;min-height:200px;overflow:auto;background:var(--paper)}
 .empty{padding:28px 16px;color:var(--dim);margin:0}
 .home{padding:6px 10px}
@@ -605,7 +608,7 @@ function buildShell() {
       el("div", { id: "refbar", class: "find ref", hidden: true },
         el("input", { class: "fld", type: "search", placeholder: "이름·효과 검색", "aria-label": "이름이나 효과 검색", oninput: e => { state.rq = e.target.value; drawTable(); } }),
         el("button", { id: "mine", class: "btn", "aria-pressed": "false", onclick: () => { state.mine = !state.mine; drawTable(); } }, "고른 캐릭터 것만"))),
-    el("div", { id: "pane", class: "pane" }),
+    el("div", { id: "pane", class: "pane", onscroll: showWhere }), el("div", { class: "where", "aria-hidden": "true" }, el("span", { id: "where", hidden: true })),
     el("div", { id: "tabs", class: "tabs", role: "tablist", "aria-label": "시트 탭" }));
 }
 function drawStatus() {
@@ -637,9 +640,21 @@ function drawPick() {
   if (!list.length) box.append(el("span", {}, "없음"));
   box.scrollLeft = x;
 }
+/* 지금 몇 번째를 보고 있는지와 전체 수(2/5). 맨 위에서는 화면 위쪽, 맨 아래에서는 화면 아래쪽을 기준으로 삼아 번호를 건너뛰지 않습니다. */
+function showWhere() {
+  const mark = $("where"), pane = $("pane"); if (!mark || !pane) return;
+  const all = [...pane.querySelectorAll("tbody")], head = pane.querySelector("thead"), box = pane.getBoundingClientRect();
+  const top = box.top + (head ? head.offsetHeight : 0), low = box.top + pane.clientHeight, end = all.length ? all[all.length - 1].getBoundingClientRect().bottom - low + pane.scrollTop : 0;
+  mark.hidden = all.length < 2 || end <= 2;
+  if (mark.hidden) return;
+  const y = top + Math.min(1, pane.scrollTop / end) * (low - top - 2), at = all.findIndex(b => b.getBoundingClientRect().bottom > y);
+  mark.textContent = (at < 0 ? all.length : at + 1) + "/" + all.length;
+}
+window.addEventListener("resize", showWhere);
+document.addEventListener("toggle", showWhere, true);
 function drawTable() {
   if (memoBusy()) { tableLate = true; return; }   // 메모를 적는 중에는 자판이 닫히지 않게 나중에 그립니다.
-  tableLate = false;
+  tableLate = false; requestAnimationFrame(showWhere);
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop;
   if (!data) { pane.replaceChildren(el("p", { class: "empty" }, state.loading ? "" : "아직 불러온 내용이 없어요. 위쪽 ↻ 버튼을 눌러 주세요.")); return; }
   if (refOf()) { drawRef(refOf()); return; }
