@@ -151,7 +151,7 @@ function save(k, v) {
 }
 let user, picked, data, art, sheetId;
 const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
-const emptyArt = { images: {}, colors: {}, cover: "", fills: {} };
+const emptyArt = { colors: {}, fills: {} };
 let view = Object.assign({ fold: false, small: false, open: {} }, load("view", {}, "ijalki:"));   // 시트만 보기, 글자 작게
 let state = {};
 function useGame(g) {
@@ -159,7 +159,7 @@ function useGame(g) {
   user = Object.assign({ checks: {}, notes: {}, images: {} }, load("user", {}));
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
   data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
-  art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 그림 주소와 배경색
+  art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 배경색과, 구글이 비워 보내는 칸
   sheetId = load("sheetId", "") || g.sheetId;        // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
   state = { tab: 0, q: "", el: "", role: "", loading: false, error: "", notice: "", pending: null };
 }
@@ -282,7 +282,7 @@ async function refresh(arg) {
   const id = typeof arg === "string" ? arg : sheetId, moved = id !== sheetId, mine = state;
   let ok = false;
   state.loading = true; state.error = ""; state.notice = ""; state.pending = null; drawStatus();
-  refreshArt(GAME); retryArt();
+  refreshArt(GAME);
   try {
     const tables = await Promise.all(GAME.tabs.map(t => fetchTab(t, id)));
     if (mine !== state) return false;
@@ -301,22 +301,21 @@ async function refresh(arg) {
   } catch (e) { if (mine !== state) return false; state.error = e.message; }
   state.loading = false;
   drawAll();
+  picTries[GAME.id] = 0; getPics(GAME);
   return ok;
 }
-/* 시트의 그림 주소와 배경색. GitHub가 몇 시간마다 images.json으로 만들어 둡니다. */
+/* 시트의 배경색과, 구글이 비워 보내는 칸. GitHub가 몇 시간마다 images.json으로 만들어 둡니다. */
 async function refreshArt(g) {
   if (!location.protocol.startsWith("http")) return;
-  const ok = v => /^https:\/\/(docs\.google\.com|[a-z0-9-]+\.googleusercontent\.com)\//.test(v || "");
   try {
     const r = await fetch("images.json?t=" + Date.now());
     if (!r.ok) return;
-    const file = await r.json(), got = (file.games || {})[g.id] || {}, next = { images: {}, colors: {}, cover: ok(got.cover) ? got.cover : "", fills: got.fills || {} }, key = "ijalki:" + g.id + ":";
-    for (const [k, v] of Object.entries(got.images || {})) if (ok(v)) next.images[k] = v;
+    const file = await r.json(), got = (file.games || {})[g.id] || {}, next = { colors: {}, fills: got.fills || {} }, key = "ijalki:" + g.id + ":";
     for (const [k, v] of Object.entries(got.colors || {})) if (/^(#[0-9a-f]{3,8}|rgb\([\d, ]+\))$/i.test(v)) next.colors[k] = v;
-    if (!Object.keys(next.images).length || JSON.stringify(next) === JSON.stringify(load("art", null, key))) return;
+    if (!Object.keys(next.colors).length || JSON.stringify(next) === JSON.stringify(load("art", null, key))) return;
     try { localStorage.setItem(key + "art", JSON.stringify(next)); } catch (e) {}
-    if (GAME === g) { art = next; if (data) fill(data); drawPick(); drawTable(); } else if (!GAME) drawHome();
-  } catch (e) { /* 그림을 못 받아도 글자로 계속 쓸 수 있습니다. */ }
+    if (GAME === g) { art = next; if (data) fill(data); drawPick(); drawTable(); }
+  } catch (e) { /* 배경색을 못 받아도 계속 쓸 수 있습니다. */ }
 }
 async function changeSheet(text) {
   const m = text.match(/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{20,})/);
@@ -344,73 +343,118 @@ function tint(name) {
   const t = data.tabs[0], c = t.chars.find(x => x.name === name), text = c ? c.rows.flat().join("\n") : "";
   return GAME.tints[Object.keys(GAME.tints).find(k => text.includes(k))] || "";
 }
-function face(name) { return picture(user.images[name] || art.images[name], name[0], GAME.id + "|" + name); }
-/* 시트의 그림은 한 번만 받아 이 기기에 저장해 두고 씁니다. 한꺼번에 많이 요청하면 구글이 막을 수 있어 세 장씩 받습니다. */
-const shots = new Map(), queue = [], DAY = 864e5;
-let live = 0, hold = 0, streak = 0, refused = "";
+function face(name) { return picture(user.images[name], name[0], GAME.id + "|" + name); }
+/* 그림은 구글시트가 내보내는 파일(xlsx)에서 직접 꺼내 이 기기에 저장해 두고 씁니다. 이름이 빈 것("nte|")은 대문 그림입니다.
+   시트에 보이는 그림 주소는 몇 분이면 끊기므로 쓰지 않습니다. */
+const shots = new Map(), picJobs = {}, picNote = {}, picTries = {}, WEEK = 6048e5, HOUR = 36e5;
 const shelf = () => window.caches ? caches.open("ijalki-art") : Promise.reject(new Error("저장소 없음"));
 const shelfKey = id => new URL("art-cache/" + encodeURIComponent(id), location.origin + location.pathname).href;
 const pictureOf = url => el("img", { alt: "", src: url });
-function picture(src, letter, id) {
+function picture(own, letter, id) {
   const f = el("div", { class: "face", "aria-hidden": "true" });
   f.textContent = letter;
-  if (!src) return f;
-  if (src.startsWith("data:")) { f.replaceChildren(pictureOf(src)); return f; }
+  if (own) { f.replaceChildren(pictureOf(own)); return f; }
   let s = shots.get(id);
-  if (!s) { s = { id, src, url: "", faces: new Set(), tries: 0, busy: false }; shots.set(id, s); ask(s); }
-  else if (s.src !== src) { s.src = src; s.tries = 0; ask(s); }
+  if (!s) {
+    s = { url: "", faces: new Set() }; shots.set(id, s);
+    shelf().then(c => c.match(shelfKey(id))).then(async hit => { if (hit && !s.url) show(id, await hit.blob()); }).catch(() => {});
+  }
   if (s.url) f.replaceChildren(pictureOf(s.url)); else s.faces.add(f);
   return f;
 }
-function show(s, blob) {
+function show(id, blob) {
+  const s = shots.get(id) || { faces: new Set() };
+  shots.set(id, s);
   s.url = URL.createObjectURL(blob);
   s.faces.forEach(f => f.replaceChildren(pictureOf(s.url)));
   s.faces.clear();
 }
-async function ask(s) {
-  if (s.busy) return;
-  s.busy = true;
-  try {
-    const hit = await (await shelf()).match(shelfKey(s.id));
-    if (hit) {
-      const same = hit.headers.get("x-src") === s.src, fresh = Date.now() - Number(hit.headers.get("x-at")) < DAY;
-      if (!s.url) show(s, await hit.blob());
-      // 주소가 바뀌어도 저장한 그림을 계속 쓰고, 하루에 한 번만 새로 받습니다.
-      if (same || fresh) { s.busy = false; return; }
+/* 처음이거나, 그림이 없는 새 캐릭터가 생겼거나, 일주일이 지났을 때만 시트 파일을 받습니다. */
+function getPics(g, force) {
+  if (!location.protocol.startsWith("http") || picJobs[g.id]) return;
+  const key = "ijalki:" + g.id + ":", id = load("sheetId", "", key) || g.sheetId, had = load("pics", null, key), age = had ? Date.now() - had.at : Infinity;
+  const isNew = GAME === g && data && had && data.tabs[0].chars.some(c => !had.names.includes(c.name));
+  if (!force && had && had.sheet === id && age < WEEK && !(isNew && age > HOUR)) return;
+  picNote[g.id] = "그림 받는 중…"; drawArtNote();
+  picJobs[g.id] = (async () => {
+    try {
+      const pics = await sheetPics(g, id), store = await shelf().catch(() => null), names = Object.keys(pics);
+      for (const n of names) {
+        show(g.id + "|" + n, pics[n]);
+        if (store) await store.put(shelfKey(g.id + "|" + n), new Response(pics[n], { headers: { "content-type": pics[n].type } })).catch(() => {});
+      }
+      if (store) try { localStorage.setItem(key + "pics", JSON.stringify({ at: Date.now(), sheet: id, names })); } catch (e) {}
+      picNote[g.id] = ""; picTries[g.id] = 0;
+      if (GAME === g && data) { drawPick(); drawTable(); }
+    } catch (e) {
+      const again = (picTries[g.id] = (picTries[g.id] || 0) + 1) < 4;
+      picNote[g.id] = "그림을 받지 못했어요(" + e.message + "). " + (again ? "잠시 뒤 다시 받을게요." : "↻를 누르면 다시 받아요.");
+      if (again) setTimeout(() => getPics(g, force), [0, 5, 30, 120][picTries[g.id]] * 1000);
     }
-  } catch (e) { /* 저장소를 못 쓰면 그냥 받습니다. */ }
-  queue.push(s); pump();
+    picJobs[g.id] = null; drawArtNote();
+  })();
 }
-function pump() {
-  while (live < 3 && queue.length && Date.now() >= hold) {
-    live++;
-    grab(queue.shift()).finally(() => { live--; pump(); });
+function drawArtNote() { const n = $("artNote"); if (n) n.textContent = GAME ? picNote[GAME.id] || "" : GAMES.map(g => picNote[g.id]).find(Boolean) || ""; }
+async function sheetPics(g, id) {
+  if (!window.DecompressionStream) throw new Error("브라우저가 오래됨");
+  // 원래 시트면 필요한 탭만 받고, 주소를 바꾼 시트면 전체를 받아 탭 이름으로 찾습니다.
+  const r = await fetch("https://docs.google.com/spreadsheets/d/" + id + "/export?format=xlsx" + (id === g.sheetId ? "&gid=" + g.tabs[0].gid : ""), { credentials: "omit" })
+    .catch(() => { throw new Error("연결 안 됨"); });
+  if (!r.ok) throw new Error(String(r.status));
+  const file = unzip(await r.arrayBuffer());
+  const xml = async path => { if (!file[path]) throw new Error("시트 파일 모양이 다름"); return new DOMParser().parseFromString(new TextDecoder().decode(await file[path]()), "text/xml"); };
+  const all = (node, tag) => [...node.getElementsByTagNameNS("*", tag)], rid = (n, k) => n.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", k);
+  const rels = async path => {
+    const at = path.lastIndexOf("/"), dir = path.slice(0, at + 1), out = {};
+    for (const x of all(await xml(dir + "_rels/" + path.slice(at + 1) + ".rels"), "Relationship")) out[x.getAttribute("Id")] = { type: x.getAttribute("Type"), path: new URL(x.getAttribute("Target"), "http://x/" + dir).pathname.slice(1) };
+    return out;
+  };
+  const sheets = all(await xml("xl/workbook.xml"), "sheet"), tab = sheets.find(x => x.getAttribute("name").trim() === g.tabs[0].name) || sheets[0];
+  const path = (await rels("xl/workbook.xml"))[rid(tab, "id")].path, sheet = await xml(path);
+  const strings = file["xl/sharedStrings.xml"] ? all(await xml("xl/sharedStrings.xml"), "si").map(x => all(x, "t").map(t => t.textContent).join("")) : [];
+  // 첫 열의 글자와 합친 칸의 높이. 줄 번호는 0부터입니다.
+  const text = {}, tall = {};
+  for (const c of all(sheet, "c")) {
+    const m = /^A(\d+)$/.exec(c.getAttribute("r")); if (!m) continue;
+    const v = all(c, "v")[0], t = c.getAttribute("t") === "s" ? strings[+v.textContent] : c.getAttribute("t") === "inlineStr" ? all(c, "t").map(x => x.textContent).join("") : v ? v.textContent : "";
+    if ((t || "").trim()) text[m[1] - 1] = t.trim().replace(/\s+/g, " ");
   }
-  drawArtNote();
-}
-async function grab(s) {
-  const src = s.src;
-  try {
-    const r = await fetch(src, { credentials: "omit", referrerPolicy: "no-referrer" });
-    if (!r.ok) throw new Error(String(r.status));
-    const blob = await r.blob();
-    if (!blob.type.startsWith("image/")) throw new Error("그림 아님");
-    show(s, blob); s.busy = false; streak = 0; refused = "";
-    try { await (await shelf()).put(shelfKey(s.id), new Response(blob, { headers: { "content-type": blob.type, "x-src": src, "x-at": String(Date.now()) } })); } catch (e) {}
-  } catch (e) {
-    refused = /^\d+$|아님/.test(e.message) ? e.message : "연결 거절";
-    // 막히면 점점 더 오래 쉬었다가 다시 받습니다.
-    if (Date.now() >= hold) { const rest = [2, 5, 15, 45, 90][Math.min(streak++, 4)] * 1000; hold = Date.now() + rest; setTimeout(pump, rest + 50); }
-    if (++s.tries < 8) queue.push(s); else s.busy = false;
+  for (const c of all(sheet, "mergeCell")) { const m = /^A(\d+):[A-Z]+(\d+)$/.exec(c.getAttribute("ref")); if (m) tall[m[1] - 1] = m[2] - m[1] + 1; }
+  const link = Object.values(await rels(path)).find(x => x.type.endsWith("/drawing")); if (!link) throw new Error("시트에 그림이 없음");
+  const media = await rels(link.path), at = {}, loose = [];
+  for (const a of all(await xml(link.path), "from").map(f => f.parentNode)) {
+    const blip = all(a, "blip")[0], to = blip && media[rid(blip, "embed")]; if (!to) continue;
+    const row = +all(a, "row")[0].textContent, col = +all(a, "col")[0].textContent;
+    if (col === 0 && !at[row]) at[row] = to.path; else loose.push(to.path);
   }
+  const start = Math.min(...Object.keys(text).filter(i => text[i].startsWith("캐릭")).map(Number)); if (!isFinite(start)) throw new Error("캐릭터 제목 칸을 못 찾음");
+  const rows = Object.keys(at).map(Number).sort((a, b) => a - b), under = rows.filter(i => i > start);
+  const firstName = Math.min(...Object.keys(text).map(Number).filter(i => i > start && !text[i].startsWith("캐릭"))), above = firstName < under[0];
+  const blob = async p => new Blob([await file[p]()], { type: /png$/i.test(p) ? "image/png" : /gif$/i.test(p) ? "image/gif" : /webp$/i.test(p) ? "image/webp" : "image/jpeg" }), out = {};
+  for (const i of under) {
+    const from = i + (tall[i] || 1), near = above ? [i - 1, i - 2, i - 3] : [i, from, from + 1, from + 2];
+    for (const k of near) { if (k !== i && at[k]) break; if (k > start && text[k]) { if (!out[text[k]]) out[text[k]] = await blob(at[i]); break; } }
+  }
+  if (!Object.keys(out).length) throw new Error("캐릭터 그림을 못 찾음");
+  const cover = rows[0] <= start ? at[rows[0]] : loose[0];
+  if (cover) out[""] = await blob(cover);
+  return out;
 }
-function retryArt() { shots.forEach(s => { if (!s.url && !s.busy) { s.tries = 0; ask(s); } }); }
-function artNote() {
-  const mine = [...shots.values()].filter(s => GAME ? s.id.startsWith(GAME.id + "|") && !s.id.endsWith("|") : s.id.endsWith("|")), got = mine.filter(s => s.url).length;
-  if (got === mine.length || !(queue.length + live) && !refused) return "";
-  return "그림 " + got + "/" + mine.length + (refused ? " · 구글이 그림을 안 보내 줌(" + refused + "). " + (queue.length + live ? "자동으로 다시 받는 중" : "↻를 누르면 다시 받아요") : " 받는 중");
+/* xlsx는 zip 파일입니다. 파일 이름마다 내용을 풀어 주는 함수를 돌려줍니다. */
+function unzip(buf) {
+  const v = new DataView(buf), out = {}; let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("시트 파일이 아님");
+  for (let n = v.getUint16(e + 10, true), p = v.getUint32(e + 16, true); n--;) {
+    const packed = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), a = v.getUint16(p + 28, true), from = v.getUint32(p + 42, true);
+    out[new TextDecoder().decode(new Uint8Array(buf, p + 46, a))] = () => {
+      const at = from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true), part = buf.slice(at, at + size);
+      return packed ? new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer() : Promise.resolve(part);
+    };
+    p += 46 + a + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
 }
-function drawArtNote() { const n = $("artNote"); if (n) n.textContent = artNote(); }
 const isInfo = k => GAME.aboutHeads.concat(GAME.noteHeads).some(n => sameHead(k, n));
 const checkId = (name, tab, n, head) => [name, tab.name + (n ? "#" + (n + 1) : ""), keyOf(head)].join("|");
 function progress(tab, c) {
@@ -549,8 +593,8 @@ function drawHome() {
   $("app").className = "";
   $("app").replaceChildren(el("div", { class: "games" }, el("h1", {}, "어떤 게임을 볼까요?"),
     el("div", { class: "cards" }, ...GAMES.map(g => {
-      const saved = Object.assign({}, emptyArt, load("art", {}, "ijalki:" + g.id + ":")), n = load("picked", [], "ijalki:" + g.id + ":").length;
-      const pic = picture(saved.cover, g.icon, g.id + "|");
+      const n = load("picked", [], "ijalki:" + g.id + ":").length;
+      const pic = picture("", g.icon, g.id + "|");
       pic.style.background = g.iconBg; pic.style.color = g.iconInk;
       return el("button", { class: "game", onclick: () => { location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
     })), el("p", { id: "artNote", class: "status art" }),
@@ -564,7 +608,7 @@ function route() {
   const g = GAMES.find(x => "#" + x.id === location.hash);
   if (dlg.open) dlg.close();
   $("backHook").toggleAttribute("open", !!g);
-  if (!g) { GAME = null; state = {}; drawHome(); GAMES.forEach(refreshArt); return; }
+  if (!g) { GAME = null; state = {}; drawHome(); GAMES.forEach(g => { refreshArt(g); getPics(g); }); return; }
   useGame(g); document.title = g.title; buildShell(); drawAll(); refresh();
 }
 function drawAll() { drawStatus(); drawPick(); drawTable(); drawTabs(); }
@@ -583,6 +627,10 @@ function openChar(name) {
     el("button", { class: "btn", onclick: () => { imageFor = name; choose("pickOne"); } }, "이미지 직접 등록"),
     user.images[name] ? el("button", { class: "btn", onclick: () => { delete user.images[name]; dlg.close(); drawPick(); } }, "등록한 이미지 지우기") : null));
   dlg.showModal();
+}
+function picCount() {
+  const had = load("pics", null), all = data ? data.tabs[0].chars.map(c => c.name) : [];
+  return had && all.length ? " 시트에서 받은 그림은 " + all.length + "명 중 " + all.filter(n => had.names.includes(n)).length + "명이에요." : "";
 }
 function madeAt() { return new Date(document.lastModified).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
 /* 휴대폰에 남아 있는 예전 화면을 건너뛰고 새로 받아 덮어쓴 뒤 다시 엽니다. localStorage와 그림 저장소는 건드리지 않습니다. */
@@ -606,8 +654,9 @@ function openSettings() {
   const small = el("input", { type: "checkbox", id: "small", checked: view.small, onchange: e => { view.small = e.target.checked; saveView(); drawTabs(); } });
   dlg.replaceChildren(el("h2", {}, "설정"),
     el("label", { class: "opt" }, small, "글자 작게 (한 화면에 더 많이 보기)"),
-    el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 고친 내용이 안 보이면 눌러 주세요. 체크·메모·그림은 지워지지 않아요."),
-    el("div", { class: "acts" }, el("button", { class: "btn", onclick: e => newest(e.currentTarget) }, "캐시 지우고 새 화면 받기")),
+    el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 고친 내용이 안 보이면 눌러 주세요. 체크·메모·그림은 지워지지 않아요." + picCount()),
+    el("div", { class: "acts" }, el("button", { class: "btn", onclick: e => newest(e.currentTarget) }, "캐시 지우고 새 화면 받기"),
+      el("button", { class: "btn", onclick: () => { dlg.close(); getPics(GAME, true); } }, "그림 다시 받기")),
     el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기")),
     el("h3", {}, "백업"), el("p", {}, "체크·메모·등록한 이미지는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
