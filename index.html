@@ -36,8 +36,11 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .long::after{content:"▼ 더 보기";display:block;font-size:12px;color:var(--accent);margin-top:2px}
 .long[aria-expanded=true]::after{content:"▲ 접기"}
 /* 구글이 그림을 내보내 주지 않은 표는 이름만 보여 줍니다. */
-.reftable .name{min-height:0;justify-content:center}
-.reftable .name strong:first-child{border-top:0}
+.reftable .name{justify-content:center}
+.reftable .name strong:first-child,.reftable .name b+strong{border-top:0}
+.reftable .name{position:relative;min-height:44px;color:inherit}
+.reftable .name[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+.reftable .name b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .reftable .info{white-space:pre-line;width:max-content;max-width:min(300px,70vw);margin:auto;word-break:keep-all;overflow-wrap:anywhere}
 .pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 @media (min-width:820px){.pick{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,64px)}.find{max-width:560px}}
@@ -732,12 +735,16 @@ function drawRef(tab) {
   const uses = GAME.refs.find(r => r.name === tab.name).uses, q = (state.rq || "").trim().toLowerCase(), saved = load("pics#" + tab.name, {}), colors = saved.colors || {}, got = saved.got || [], copy = sheetId === GAME.sheetId && (art.refs || {})[tab.name] || {};
   const users = n => picked.filter(p => { const c = main.chars.find(v => v.name === p); return c && valueOf(main, c, uses).split("\n").some(l => { const t = flat(l); return t === n || t.startsWith(n + " (") || t.startsWith(n + "("); }); });
   const list = tab.items.map(i => ({ i, by: users(i.name) })).filter(({ i, by }) => (!state.mine || by.length) && (!q || (i.name + " " + i.vals.join(" ")).toLowerCase().includes(q)));
+  // 이름을 누른 것은 누른 순서대로 맨 위에 둡니다.
+  const pins = load("pins#" + tab.name, []).filter(n => tab.items.some(i => i.name === n)), place = x => { const k = pins.indexOf(x.i.name); return k < 0 ? pins.length : k; };
+  list.sort((a, b) => place(a) - place(b));
+  const pin = n => { save("pins#" + tab.name, pins.includes(n) ? pins.filter(x => x !== n) : [...pins, n]); drawTable(); };
   $("mine").setAttribute("aria-pressed", String(!!state.mine));
   const foot = el("div", { class: "guide" }, tab.guide ? folding("유의사항", tab.guide, "guide") : null, el("p", {}, "출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, GAME.source)));
   if (!list.length) { pane.replaceChildren(el("p", { class: "empty" }, state.mine && !picked.length ? "‘세팅’ 탭에서 캐릭터를 먼저 골라 주세요." : "맞는 것이 없어요."), foot); return; }
   pane.replaceChildren(el("table", { class: "reftable" }, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.head), ...tab.heads.map(h => el("th", { scope: "col" }, h)))),
     ...list.map(({ i, by }) => {
-      const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("div", { class: "name" }, got.includes(i.name) || copy[i.name] ? picture(got.includes(i.name) ? "" : copy[i.name], i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
+      const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("button", { class: "name", "aria-pressed": String(pins.includes(i.name)), "aria-label": i.name + " 위에 고정", onclick: () => pin(i.name) }, pins.includes(i.name) ? el("b", {}, String(pins.indexOf(i.name) + 1)) : null, got.includes(i.name) || copy[i.name] ? picture(got.includes(i.name) ? "" : copy[i.name], i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
         ...i.vals.map(v => el("td", {}, long(v, tab.name + "|" + i.name)))));
       b.style.setProperty("--bg", shade(colors[i.name] || ""));
       return b;
@@ -931,6 +938,13 @@ window.ijalkiWiki = text => {
 };
 
 /* ---------- 메모·설정 창 ---------- */
+/* 메모·설정 창 밖의 어두운 곳을 누르면 닫습니다. 창 안에서 글을 끌다가 밖에서 뗀 것은 닫지 않습니다. 컴퓨터의 Esc는 브라우저가 처리합니다. */
+{
+  const outside = e => { const b = dlg.getBoundingClientRect(); return e.target === dlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom); };
+  let down = false;
+  dlg.addEventListener("pointerdown", e => { down = outside(e); });
+  dlg.addEventListener("click", e => { if (down && outside(e)) dlg.close(); down = false; });
+}
 function openChar(name) {
   const memo = el("textarea", { "aria-label": name + " 메모", placeholder: "예: 치확 부옵 더 파밍하기" });
   memo.value = user.notes[name] || "";
