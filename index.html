@@ -105,6 +105,18 @@ td.note{text-align:left;white-space:normal}
 .note div{position:sticky;left:104px;display:inline-block;max-width:min(calc(100vw - 112px),640px);padding:6px 10px;font-size:13px;line-height:1.45;white-space:pre-line;word-break:keep-all}
 .cell[aria-pressed=true]{background:var(--done);color:var(--done-ink)}
 .cell[aria-pressed=true]::before{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:4px;background:#12833c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/100% no-repeat}
+.full{--ok:#12833c}
+.dark .full{--ok:#2fa85a}
+.full th,.full td{--t:0px;--r:0px;--b:0px;--l:0px;background:linear-gradient(var(--done),var(--done)),var(--bg,var(--paper));color:var(--done-ink);box-shadow:inset 0 var(--t) 0 var(--ok),inset 0 calc(-1*var(--b)) 0 var(--ok),inset var(--l) 0 0 var(--ok),inset calc(-1*var(--r)) 0 0 var(--ok)}
+.full th{--t:3px;--b:3px;--l:3px}
+.full tr:first-child td{--t:3px}
+.full td[data-side]{--r:3px}
+.full td.note{--b:3px;--r:3px}
+.full .cell[aria-pressed=true]{background:transparent}
+.full .name,.full summary{color:var(--done-ink)}
+.full .face{position:relative;background:transparent}
+.full .face>*{opacity:.5}
+.full .face::after{content:"";position:absolute;inset:0;margin:auto;width:40px;height:40px;border-radius:50%;background:var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/80% no-repeat}
 .old{display:block;margin-top:6px;font-size:13px;background:var(--warn-bg);color:var(--warn-ink);padding:3px 6px;border-radius:4px}
 .none{padding:12px 16px;color:var(--dim);text-align:left}
 .guide{padding:12px 16px 24px;font-size:13px;color:var(--dim);white-space:pre-line;margin:0;max-width:min(100vw,760px);position:sticky;left:0}
@@ -672,10 +684,15 @@ function drawTable() {
     const extra = c ? GAME.noteHeads.map(h => { const v = valueOf(tab, c, h); return v && GAME.noteHeads.length > 1 ? "[" + h + "]\n" + v : v; }).filter(Boolean).join("\n") : "";
     const span = Math.max(rows.length, 1) + 1;
     const count = el("small", {});
-    const showCount = () => { count.textContent = (rows.length ? progress(tab, c) : "") + (user.notes[name] ? " · 메모" : ""); };
+    const body = el("tbody", {}); body.style.setProperty("--bg", shade(tint(name)));
+    // 체크가 다 되면(7/7) 캐릭터 칸 전체를 완료 모양으로 바꿉니다.
+    const showCount = () => {
+      const p = rows.length ? progress(tab, c) : "", [n, all] = p.split("/").map(Number);
+      count.textContent = p + (user.notes[name] ? " · 메모" : ""); body.classList.toggle("full", all > 0 && n === all);
+      const b = body.querySelector(".name"); if (b) b.setAttribute("aria-label", name + (body.classList.contains("full") ? " 모두 체크함," : "") + " 메모와 이미지");
+    };
     showCount();
     const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), about ? el("small", { class: "about" }, about) : null, count));
-    const body = el("tbody", {}); body.style.setProperty("--bg", shade(tint(name)));
     const noteRow = el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, !extra ? null : extra.length > 70 || extra.split("\n").length > 3 ? folding(has.join(" · "), extra, GAME.id + "|" + tab.name + "|" + name) : extra, memoBox(name, showCount))));
     if (!rows.length) {
       body.append(el("tr", {}, th, el("td", { colSpan: show.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
@@ -691,6 +708,7 @@ function drawTable() {
         let end = i + 1; while (end < rows.length && !rows[end].r[j]) end++;
         const td = el("td", { rowSpan: end - i });
         if (end === rows.length) td.dataset.last = "";
+        if (j === show[show.length - 1]) td.dataset.side = "";
         const head = tab.heads[j];
         if (!v) td.append(el("div", { class: "info" }, v));
         else {
@@ -707,7 +725,7 @@ function drawTable() {
       });
       body.append(tr);
     });
-    body.append(noteRow);
+    body.append(noteRow); showCount();
     return body;
   });
   pane.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.nameHead), ...show.map(j => el("th", { scope: "col" }, tab.heads[j])))), ...bodies), foot);
