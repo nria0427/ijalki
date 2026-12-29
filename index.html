@@ -30,6 +30,9 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .find{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-bottom:8px}
 .find.ref{grid-template-columns:1fr auto}
 .btn[aria-pressed=true]{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+/* 구글이 그림을 내보내 주지 않은 표는 이름만 보여 줍니다. */
+.reftable .name{min-height:0;justify-content:center}
+.reftable .name strong:first-child{border-top:0}
 .reftable .info{white-space:pre-line;width:max-content;max-width:min(300px,70vw);margin:auto;word-break:keep-all;overflow-wrap:anywhere}
 .pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 @media (min-width:820px){.pick{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,64px)}.find{max-width:560px}}
@@ -526,7 +529,7 @@ function getRefPics(g, tab, force) {
         show(job + "|" + n, b);
         if (store) await store.put(shelfKey(job + "|" + n), new Response(b, { headers: { "content-type": b.type } })).catch(() => {});
       }
-      try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), sheet: id, names: tab.items.map(x => x.name), urls, colors })); } catch (e) {}
+      try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), sheet: id, names: tab.items.map(x => x.name), got: Object.keys(pics), urls, colors })); } catch (e) {}
       picNote[g.id] = "";
     } catch (e) { picNote[g.id] = "그림을 받지 못했어요(" + e.message + "). 탭을 다시 누르면 다시 받아요."; }
     picJobs[job] = null; drawArtNote();
@@ -680,7 +683,7 @@ function folding(title, text, id) {
 const refOf = () => data && (data.refs || [])[state.tab - data.tabs.length];
 function drawRef(tab) {
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop, flat = t => t.replace(/\s+/g, " ").trim(), main = data.tabs[0], job = GAME.id + "|#" + tab.name;
-  const uses = GAME.refs.find(r => r.name === tab.name).uses, q = (state.rq || "").trim().toLowerCase(), colors = (load("pics#" + tab.name, {}) || {}).colors || {};
+  const uses = GAME.refs.find(r => r.name === tab.name).uses, q = (state.rq || "").trim().toLowerCase(), saved = load("pics#" + tab.name, {}), colors = saved.colors || {}, got = saved.got || [];
   const users = n => picked.filter(p => { const c = main.chars.find(v => v.name === p); return c && valueOf(main, c, uses).split("\n").some(l => { const t = flat(l); return t === n || t.startsWith(n + " (") || t.startsWith(n + "("); }); });
   const list = tab.items.map(i => ({ i, by: users(i.name) })).filter(({ i, by }) => (!state.mine || by.length) && (!q || (i.name + " " + i.vals.join(" ")).toLowerCase().includes(q)));
   $("mine").setAttribute("aria-pressed", String(!!state.mine));
@@ -688,7 +691,7 @@ function drawRef(tab) {
   if (!list.length) { pane.replaceChildren(el("p", { class: "empty" }, state.mine && !picked.length ? "‘세팅’ 탭에서 캐릭터를 먼저 골라 주세요." : "맞는 것이 없어요."), foot); return; }
   pane.replaceChildren(el("table", { class: "reftable" }, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.head), ...tab.heads.map(h => el("th", { scope: "col" }, h)))),
     ...list.map(({ i, by }) => {
-      const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("div", { class: "name" }, picture("", i.name[0], job + "|" + i.name), el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
+      const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("div", { class: "name" }, got.includes(i.name) ? picture("", i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
         ...i.vals.map(v => el("td", {}, el("div", { class: "info" }, v)))));
       b.style.setProperty("--bg", shade(colors[i.name] || ""));
       return b;
