@@ -179,7 +179,7 @@ dialog h2{font-size:18px;margin:0 0 10px;outline:0}
 .out{border-color:var(--bad);color:var(--bad)}
 dialog h3{font-size:15px;margin:18px 0 4px}
 dialog p{margin:0 0 8px;font-size:14px;color:var(--dim)}
-dialog .gone{color:var(--ink)}
+dialog .gone{color:var(--ink);word-break:keep-all;line-height:1.5}
 dialog textarea,dialog .fld{width:100%;font-size:16px}
 dialog textarea{min-height:120px;border:1px solid var(--soft);border-radius:6px;padding:10px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -662,9 +662,14 @@ function ask(text, yes, run, more = [], extra = []) {
   dlg.replaceChildren(el("h2", { tabindex: "-1", autofocus: "" }, text), ...more, el("div", { class: "acts" }, el("button", { class: "btn out", onclick: () => { dlg.close(); run(); } }, yes), el("button", { class: "btn", onclick: () => dlg.close() }, "취소"), ...extra));
   dlg.showModal();
 }
+/* 이름을 시트 순서대로 한 번씩만 늘어놓습니다. */
+function whose(names) {
+  const all = data ? data.tabs.flatMap(t => t.chars.map(c => c.name)) : [];
+  return el("p", { class: "gone" }, [...new Set([...all.filter(n => names.includes(n)), ...names])].join(", "));
+}
 /* 지금 게임의 체크를 모두 풉니다. */
 function resetChecks() {
-  ask("체크 " + Object.keys(user.checks).length + "개를 모두 풀까요?", "모두 풀기", () => { user.checks = {}; save("user", user); drawTable(); drawClear(); });
+  ask("체크를 모두 풀까요?", "모두 풀기", () => { user.checks = {}; save("user", user); drawTable(); drawClear(); }, [whose(Object.keys(user.checks).map(k => k.split("|")[0]))]);
 }
 function drawClear() {
   const out = $("clear"), wipe = $("wipe"); if (!out || !wipe) return;
@@ -678,7 +683,7 @@ function drawLack() {
 }
 /* 지금 게임의 미보유 표시를 모두 풉니다. */
 function clearLack() {
-  ask("미보유 " + Object.keys(user.none).length + "명을 모두 풀까요?", "모두 풀기", () => { user.none = {}; save("user", user); drawTable(); });
+  ask("미보유를 모두 풀까요?", "모두 풀기", () => { user.none = {}; save("user", user); drawTable(); }, [whose(Object.keys(user.none))]);
 }
 /* 체크가 다 된 캐릭터는 위 목록의 이름 칸을 초록으로(지금 보고 있는 탭 기준), 미보유는 빨강으로 칠합니다. */
 function isFull(tab, name) {
@@ -1057,6 +1062,7 @@ function wikiView(opts) {
 #ijk .k-memo[hidden]{display:none}
 #ijk .k-ask{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
 #ijk .k-card{width:min(86vw,380px);padding:18px;border:1px solid var(--k-soft);border-radius:10px;background:var(--k-paper);color:var(--k-ink);font-size:17px}
+#ijk .k-names{margin:8px 0 0;font-size:15px;line-height:1.5;color:var(--k-ink);word-break:keep-all;max-height:50vh;overflow:auto}
 #ijk .k-acts{display:flex;gap:8px;margin-top:14px}
 #ijk .k-one>.k-block{float:none!important;width:auto!important;max-width:none!important;margin:0!important;display:block!important}
 #ijk .k-one table{max-width:100%!important}
@@ -1095,13 +1101,13 @@ function wikiView(opts) {
     ["", ...new Set(chars.map(c => c.el).filter(Boolean))].forEach(v => { const o = make("option", "", v || "속성"); o.value = v; sel.append(o); });
     sel.addEventListener("change", () => { el = sel.value; drawPick(); });
     // 한꺼번에 지우는 일은 먼저 물어봅니다.
-    const ask = (text, run) => {
+    const ask = (text, ids, run) => {
       const back = make("div", "k-ask"), card = make("div", "k-card"), acts = make("div", "k-acts"), yes = make("button", "k-btn k-red", "모두 풀기", () => { back.remove(); run(); }), no = make("button", "k-btn", "취소", () => back.remove());
-      card.setAttribute("role", "alertdialog"); card.setAttribute("aria-label", text); acts.append(yes, no); card.append(make("strong", "", text), acts); back.append(card);
+      card.setAttribute("role", "alertdialog"); card.setAttribute("aria-label", text); acts.append(yes, no); card.append(make("strong", "", text), make("p", "k-names", [...chars.filter(c => ids.includes(c.id)).map(c => c.label), ...ids.filter(i => !chars.some(c => c.id === i)).map(i => i.replace("|", " "))].join(", ")), acts); back.append(card);
       back.addEventListener("click", e => { if (e.target === back) back.remove(); }); back.addEventListener("keydown", e => { if (e.key === "Escape") back.remove(); }); root.append(back); no.focus();
     };
-    const wipe = make("button", "k-btn k-small", "체크 초기화", () => ask("세팅 완료 " + size(state.checks) + "명을 모두 풀까요?", () => { state.checks = {}; save(); drawMarks(); }));
-    const lack = make("button", "k-btn k-small", "", () => { marking = !marking; drawPick(); }), lack0 = make("button", "k-btn k-small", "", () => { if (marking) ask("미보유 " + size(state.none) + "명을 모두 풀까요?", () => { state.none = {}; save(); drawPick(); }); else { state.hide = !state.hide; save(); drawPick(); } });
+    const wipe = make("button", "k-btn k-small", "체크 초기화", () => ask("세팅 완료를 모두 풀까요?", Object.keys(state.checks).map(k => k.slice(5)), () => { state.checks = {}; save(); drawMarks(); }));
+    const lack = make("button", "k-btn k-small", "", () => { marking = !marking; drawPick(); }), lack0 = make("button", "k-btn k-small", "", () => { if (marking) ask("미보유를 모두 풀까요?", Object.keys(state.none), () => { state.none = {}; save(); drawPick(); }); else { state.hide = !state.hide; save(); drawPick(); } });
     /* 목록·표·손잡이에 완료와 미보유를 칠합니다. */
     function drawMarks() {
       const n = size(state.none), on = state.hide && n > 0 && !marking;
