@@ -166,6 +166,12 @@ td.note{text-align:left;white-space:normal}
 .full .face>*{opacity:.5}
 .full .face::after{content:"";position:absolute;inset:0;margin:auto;width:40px;height:40px;border-radius:50%;background:var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/80% no-repeat}
 .old{display:block;margin-top:6px;font-size:13px;background:var(--warn-bg);color:var(--warn-ink);padding:3px 6px;border-radius:4px}
+.deep{--ink:#fff;color:#fff}
+.deep .ic,.deep textarea{--ink:#111}
+.deep .name,.deep .cell,.deep .info,.deep td,.deep th{color:#fff}
+.deep .cell[aria-pressed=true],.deep.full th,.deep.full td,.deep.full .name,.deep.full summary{color:#33393d}
+.deep .lack{color:#ffd9d6}
+.deep.full .lack{color:var(--bad)}
 .cell.none{padding:12px 30px}
 .cell.none>span{color:inherit;opacity:.85}
 .guide{padding:12px 16px 24px;font-size:13px;color:var(--dim);white-space:pre-line;margin:0;max-width:min(100vw,760px);position:sticky;left:0}
@@ -222,6 +228,40 @@ const GAMES = [{
   noteHeads: ["치명타 확률 계산", "기타", "추천 파티"],
   roles: ["딜러", "제압", "서포터", "힐러"],
   tints: {}
+},
+/* 아래 게임은 site가 켜져 있습니다. 시트 파일이 커서, 그림은 GitHub가 작게 줄여 사이트에 둔 것을 씁니다.
+   startHead는 캐릭터의 첫 줄에만 적히는 칸입니다. 이름 아래에 남은 줄이 다음 캐릭터로 넘어가지 않게 합니다. */
+{
+  id: "ef", name: "엔드필드", title: "엔드필드 이잘키", source: "엔필 세팅 정리 시트", icon: "엔필", iconBg: "#f5e04b", iconInk: "#111", site: true,
+  sheetId: "1CadYlMQTgJGQuNxM86NZrbHiHuNXKiPNJy9_Axr4xys",
+  tabs: [{ gid: "0", name: "이잘키", lostHead: "" }], startHead: "포지션",
+  nameHeads: ["캐릭명", "캐릭터명", "캐릭터", "캐릭"], mustHave: ["포지션", "추천무기", "장비셋"],
+  elementHead: "주,부옵", roleHead: "포지션", aboutHeads: ["포지션"], noteHeads: ["기타사항"],
+  roles: ["가드", "디펜더", "뱅가드", "서포터", "스트라이커", "캐스터"], tints: {}
+}, {
+  id: "zzz", name: "젠레스 존 제로", title: "젠존제 이잘키", source: "ZZZ 세팅 시트", icon: "젠존제", iconBg: "#d8e34a", iconInk: "#111", site: true,
+  sheetId: "1C3ZpKCTQJXFwUBgZKZRdLOvGqDGlVijb",
+  tabs: [{ gid: "2007866856", name: "세팅", lostHead: "" }, { name: "응애", lostHead: "" }, { name: "악귀", lostHead: "" }], startHead: "특성",
+  subHeads: ["4", "5", "6"], subNames: { "4": "디스크 4번", "5": "디스크 5번", "6": "디스크 6번" },
+  nameHeads: ["캐릭명", "캐릭터명", "캐릭터", "캐릭"], mustHave: ["특성", "W-엔진", "4세트"],
+  elementHead: "특성", roleHead: "포지션", aboutHeads: ["특성", "진영"], noteHeads: ["기타"],
+  roles: ["온필드", "오프필드", "딜러", "서포터"], tints: {}
+}, {
+  id: "hsr", name: "붕괴: 스타레일", title: "스타레일 이잘키", source: "붕스 세팅정리 시트", icon: "붕스", iconBg: "#b9a7e8", iconInk: "#111", site: true,
+  sheetId: "1kRQjQrHsgIDqPdnyDCVXG59Ge8AaKm0dyJvj6Vp2AY4",
+  tabs: [{ gid: "0", name: "세팅", lostHead: "" }, { name: "종결", lostHead: "" }], startHead: "운명의 길",
+  subHeads: ["상의", "신발", "구체", "매듭"],
+  nameHeads: ["캐릭명", "캐릭터명", "캐릭터", "캐릭"], mustHave: ["운명의 길", "추천 광추", "주옵"],
+  elementHead: "운명의 길", roleHead: "포지션", aboutHeads: ["운명의 길"], noteHeads: ["기타"],
+  roles: ["딜러", "디버퍼", "서포터", "탱커", "힐러"], tints: {}
+}, {
+  id: "gi", name: "원신", title: "원신 이잘키", source: "원신 이정도면 잘키웠다표 시트", icon: "원신", iconBg: "#a9dce8", iconInk: "#111", site: true,
+  sheetId: "1sjVkeR8s41wW0oTtBHC1at9riOxWqyXPcbJscYI8fdE",
+  tabs: [{ gid: "1394698652", name: "이정도면잘키웠다", lostHead: "" }], startHead: "스킬",
+  subHeads: ["시계", "성배", "뚝"],
+  nameHeads: ["캐릭명", "캐릭터명", "캐릭터", "캐릭"], mustHave: ["스킬", "추천 무기", "공격력"],
+  elementHead: "", roleHead: "포지션", aboutHeads: [], noteHeads: ["기타", "참고", "파티 조합"],
+  roles: ["온필드", "딜러", "서포터", "힐러"], tints: {}
 }];
 /* 첫 화면 아래의 바로가기. 누르면 휴대폰 브라우저에서 열립니다. */
 const LINKS = [
@@ -289,15 +329,22 @@ function parseTab(rows, tab) {
   for (let i = 0; i <= lastHead; i++) if (i !== nc && (rows[h][i] || sub[i] || below.some(r => r[i]))) cols.push(i);
   const first = t => (t || "").split("\n")[0].trim();
   const lost = cols.filter(i => !rows[h][i] && !sub[i]).length === 1 && tab.lostHead && !cols.some(i => first(rows[h][i]) === tab.lostHead);
-  const heads = cols.map(i => sub[i] || rows[h][i] || (lost ? tab.lostHead : "제목 없는 " + (i + 1) + "번째 칸"));
-  const body = below.filter(r => r.some(Boolean)).map(r => ({ name: (r[nc] || "").replace(/\s+/g, " "), vals: cols.map(i => r[i] || "") }));
+  // 숫자만 있는 열은 제목이 빠져서 오므로, GitHub가 모아 둔 제목으로 채웁니다.
+  const known = tab === GAME.tabs[0] && sheetId === GAME.sheetId && art.heads || {}, line = t => GAME.site ? t.replace(/\s+/g, " ").trim() : t;
+  const heads = cols.map(i => line((GAME.subNames || {})[sub[i]] || sub[i] || rows[h][i] || known[i] || "") || (lost ? tab.lostHead : "제목 없는 " + (i + 1) + "번째 칸"));
+  const body = below.filter(r => r.some(Boolean)).map(r => ({ name: (r[nc] || "").replace(/\s+/g, " ").replace(/^이미지$/, ""), vals: cols.map(i => r[i] || "") }));
   for (const x of body) x.n = x.vals.filter(Boolean).length;
-  const names = body.filter(x => x.name), few = Math.min(3, cols.length);
+  const few = Math.min(3, cols.length), first1 = GAME.startHead ? heads.findIndex(t => sameHead(t, GAME.startHead)) : -1, notes = [];
+  // 제목과 첫 캐릭터 사이에 적힌 안내 글은 유의사항으로 옮깁니다.
+  while (first1 >= 0 && body.length && !body[0].name && !(body[0].vals[first1] && body[0].n >= few)) notes.push(body.shift().vals.filter(Boolean).join(": "));
+  const names = body.filter(x => x.name);
   if (!names.length) throw new Error("‘" + tab.name + "’ 탭에서 캐릭터를 찾지 못했어요.");
   const build = nameBelow => {
     const out = []; let buf = [];
     for (const x of body) {
       if (nameBelow) {
+        // 이름이 나온 뒤에도 첫 칸이 비어 있는 줄은 앞 캐릭터의 남은 줄입니다.
+        if (first1 >= 0 && !buf.length && !x.name && !x.vals[first1] && out.length) { out[out.length - 1].rows.push(x.vals); continue; }
         if (x.n) buf.push(x.vals);
         if (x.name) { out.push({ name: x.name, rows: buf }); buf = []; }
       } else if (x.name) out.push({ name: x.name, rows: x.n ? [x.vals] : [] });
@@ -310,7 +357,8 @@ function parseTab(rows, tab) {
   };
   const unsure = () => new Error("‘" + tab.name + "’ 탭에서 이름과 세팅의 짝을 확실히 맞추지 못했어요.");
   let nameBelow;
-  if (names.filter(x => x.n >= few).length > names.length / 2) {
+  if (first1 >= 0 && names.filter(x => !x.vals[first1]).length > names.length / 2 && !body.find(x => x.name || x.vals[first1]).name) nameBelow = true;
+  else if (names.filter(x => x.n >= few).length > names.length / 2) {
     if (!body[0].name && body[0].n >= few) throw unsure();
     nameBelow = false;
   } else {
@@ -332,7 +380,7 @@ function parseTab(rows, tab) {
       nameBelow = lo > up;
     }
   }
-  return { name: tab.name, raw: rows[h].join("|"), guide: rows.slice(0, h).flat().filter(Boolean).join("\n"), nameHead: rows[h][nc], heads, chars: build(nameBelow) };
+  return { name: tab.name, raw: rows[h].join("|"), guide: rows.slice(0, h).flat().filter(Boolean).concat(notes).join("\n"), nameHead: rows[h][nc], heads, chars: build(nameBelow) };
 }
 /* 장비, 깨달음처럼 찾아보는 표를 읽습니다. 수치 줄 다음에 이름 줄이 오거나 한 줄에 같이 있습니다. */
 function parseRef(rows, ref) {
@@ -373,7 +421,7 @@ function fill(d) {
   const tab = d.tabs[0];
   if (sheetId !== GAME.sheetId) return;
   for (const c of tab.chars) for (const [key, v] of Object.entries(art.fills[c.name] || {})) {
-    const j = tab.heads.findIndex(h => keyOf(h) === key);
+    const j = tab.heads.findIndex(h => keyOf(h) === ((GAME.subNames || {})[key] || key));
     if (j >= 0 && typeof v === "string" && c.rows[0] && !c.rows.some(r => r[j])) c.rows[0][j] = v;
   }
 }
@@ -388,8 +436,9 @@ async function refresh(arg) {
   const id = typeof arg === "string" ? arg : sheetId, moved = id !== sheetId, mine = state;
   let ok = false;
   state.loading = true; state.error = ""; state.notice = ""; state.pending = null; drawStatus();
-  refreshArt(GAME);
+  const artReady = refreshArt(GAME);
   try {
+    if (GAME.site) await artReady;   // 빠진 제목을 채우려면 먼저 있어야 합니다.
     const tables = await Promise.all(GAME.tabs.map(t => fetchTab(t, id)));
     if (mine !== state) return false;
     const tabs = [], notes = [];
@@ -421,16 +470,22 @@ async function refresh(arg) {
 async function refreshArt(g) {
   if (!location.protocol.startsWith("http")) return;
   try {
-    const r = await fetch("images.json?t=" + Date.now());
-    if (!r.ok) return;
-    const file = await r.json(), got = (file.games || {})[g.id] || {}, next = { colors: {}, fills: got.fills || {} }, key = "ijalki:" + g.id + ":";
+    if (!refreshArt.file || Date.now() - refreshArt.at > 20000) { refreshArt.at = Date.now(); refreshArt.file = fetch("images.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null); }
+    const file = await refreshArt.file; if (!file) { refreshArt.file = null; return; }
+    const got = (file.games || {})[g.id] || {}, next = { colors: {}, fills: got.fills || {} }, key = "ijalki:" + g.id + ":";
     for (const [k, v] of Object.entries(got.colors || {})) if (/^(#[0-9a-f]{3,8}|rgb\([\d, ]+\))$/i.test(v)) next.colors[k] = v;
     // 장비·깨달음처럼 구글이 파일로 주지 않는 그림은 GitHub가 받아 사이트에 둔 것을 씁니다.
     next.refs = {};
     for (const [t, all] of Object.entries(got.refs || {})) { next.refs[t] = {}; for (const [n, p] of Object.entries(all)) if (/^pic\/\w+\.\w+$/.test(p)) next.refs[t][n] = p; }
+    if (g.site) {
+      const ok = p => /^pic\/\w+\.\w+$/.test(p); next.pics = {}; next.heads = {};
+      for (const [n, p] of Object.entries(got.pics || {})) if (ok(p)) next.pics[n] = p;
+      for (const [i, t] of Object.entries(got.heads || {})) if (/^\d+$/.test(i) && typeof t === "string") next.heads[i] = t;
+      next.cover = ok(got.cover) ? got.cover : "";
+    }
     if (!Object.keys(next.colors).length || JSON.stringify(next) === JSON.stringify(load("art", null, key))) return;
     try { localStorage.setItem(key + "art", JSON.stringify(next)); } catch (e) {}
-    if (GAME === g) { art = next; if (data) fill(data); drawPick(); drawTable(); }
+    if (GAME === g) { art = next; if (data) fill(data); drawPick(); drawTable(); } else if (!GAME && g.site) drawHome();
   } catch (e) { /* 배경색을 못 받아도 계속 쓸 수 있습니다. */ }
 }
 async function changeSheet(text) {
@@ -462,6 +517,11 @@ function shade(color) {
   if (!c || Math.min(...c) > 235) return "var(--paper)";
   return "rgb(" + c.map((v, i) => Math.round(v * .3 + [18, 21, 24][i] * .7)).join(",") + ")";
 }
+/* 밝은 화면에서 시트 배경색이 진하면 글자를 흰색으로 씁니다. */
+function deep(color) {
+  const h = /^#([0-9a-f]{6})/i.exec(color || ""), n = /^rgb/.test(color || "") && color.match(/\d+/g), c = h ? h[1].match(/../g).map(x => parseInt(x, 16)) : n ? n.slice(0, 3).map(Number) : null;
+  return !view.dark && !!c && c[0] * .299 + c[1] * .587 + c[2] * .114 < 125;
+}
 function setDark(on) {
   view.dark = on; saveView();
   document.documentElement.classList.toggle("dark", on);
@@ -478,7 +538,7 @@ function tint(name) {
   const t = data.tabs[0], c = t.chars.find(x => x.name === name), text = c ? c.rows.flat().join("\n") : "";
   return GAME.tints[Object.keys(GAME.tints).find(k => text.includes(k))] || "";
 }
-function face(name) { return picture(user.images[name], name[0], GAME.id + "|" + name); }
+function face(name) { return picture(user.images[name] || (art.pics || {})[name], name[0], GAME.id + "|" + name); }
 /* 그림은 구글시트가 내보내는 파일(xlsx)에서 직접 꺼내 이 기기에 저장해 두고 씁니다. 이름이 빈 것("nte|")은 대문 그림입니다.
    시트에 보이는 그림 주소는 몇 분이면 끊기므로 쓰지 않습니다. */
 const shots = new Map(), picJobs = {}, picNote = {}, picTries = {}, WEEK = 6048e5, HOUR = 36e5;
@@ -507,7 +567,7 @@ function showUrl(id, url) {
 }
 /* 처음이거나, 그림이 없는 새 캐릭터가 생겼거나, 일주일이 지났을 때만 시트 파일을 받습니다. */
 function getPics(g, force) {
-  if (!location.protocol.startsWith("http") || picJobs[g.id]) return;
+  if (g.site || !location.protocol.startsWith("http") || picJobs[g.id]) return;
   const key = "ijalki:" + g.id + ":", id = load("sheetId", "", key) || g.sheetId, had = load("pics", null, key), age = had ? Date.now() - had.at : Infinity;
   const isNew = GAME === g && data && had && data.tabs[0].chars.some(c => !had.names.includes(c.name));
   if (!force && had && had.sheet === id && age < WEEK && !(isNew && age > HOUR)) return;
@@ -747,6 +807,7 @@ function drawPick() {
   const fill = (id, label, list, cur) => $(id).replaceChildren(...[["", label], ...list.map(v => [v, v])].map(([v, l]) => el("option", { value: v, selected: v === cur }, l)));
   fill("role", "포지션", GAME.roles, state.role);
   fill("elem", GAME.elementHead === "적합속성" ? "속성" : GAME.elementHead, [...new Set(t.chars.map(c => valueOf(t, c, GAME.elementHead)).filter(Boolean))], state.el);
+  $("elem").hidden = $("elem").options.length < 2;
   const list = t.chars.filter(c => !(hideNone && !state.marking && user.none[c.name] && !picked.includes(c.name) && !shown().includes(c.name)) && (!q || c.name.toLowerCase().includes(q)) && (!state.role || valueOf(t, c, GAME.roleHead).includes(state.role)) && (!state.el || valueOf(t, c, GAME.elementHead) === state.el));
   box.replaceChildren(...list.map(c => {
     const at = picked.indexOf(c.name), now = shown();
@@ -790,7 +851,7 @@ function drawTable() {
     const extra = c ? GAME.noteHeads.map(h => { const v = valueOf(tab, c, h); return v && GAME.noteHeads.length > 1 ? "[" + h + "]\n" + v : v; }).filter(Boolean).join("\n") : "";
     const span = Math.max(rows.length, 1) + 1;
     const count = el("small", {});
-    const body = el("tbody", { "data-name": name }); body.style.setProperty("--bg", shade(tint(name)));
+    const body = el("tbody", { "data-name": name }); body.style.setProperty("--bg", shade(tint(name))); if (deep(tint(name))) body.classList.add("deep");
     // 체크가 다 되면(7/7) 캐릭터 칸 전체를 완료 모양으로 바꿉니다.
     const showCount = () => {
       const p = progress(tab, name), [n, all] = p.split("/").map(Number);
@@ -951,9 +1012,9 @@ function drawHome() {
   document.title = "이잘키";
   $("app").className = "";
   $("app").replaceChildren(el("div", { class: "games" }, el("div", { class: "top" }, el("h1", {}, "어떤 게임을 볼까요?"), el("button", { class: "btn", "aria-label": "새로고침", onclick: e => newest(e.currentTarget) }, "↻"), el("button", { class: "btn", onclick: openSettings }, "설정")),
-    el("div", { class: "cards" }, ...[...GAMES, WUWA].map(g => {
+    el("div", { class: "cards" }, ...ALL.map(g => {
       const n = load("picked", [], "ijalki:" + g.id + ":").length;
-      const pic = picture(g.cover || "", g.icon, g.id + "|");
+      const pic = picture(g.cover || g.site && load("art", {}, "ijalki:" + g.id + ":").cover || "", g.icon, g.id + "|");
       pic.style.background = shade(g.iconBg); if (!view.dark) pic.style.color = g.iconInk;
       return el("button", { class: "game", onclick: () => { if (g === WUWA) openWuwa(); else location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, g === WUWA && n ? "최근 본 캐릭터: " + load("picked", [], "ijalki:ww:")[0].replace("|", " · ") : n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
     })), el("p", { id: "artNote", class: "status art" }),
@@ -980,6 +1041,7 @@ function drawAll() { drawStatus(); drawPick(); drawTable(); drawTabs(); }
    아래 함수를 그 화면에 얹어 고른 캐릭터만 보여 줍니다. 이 함수는 위키 화면에서 실행되므로 바깥의 것을 쓰면 안 됩니다. */
 const WUWA = { id: "ww", name: "명조", icon: "명조", cover: "wuwa.jpg", iconBg: "#c9b458", iconInk: "#111",
   url: "https://arca.live/w/wutheringwaves/%EC%9D%B4%EC%A0%95%EB%8F%84%EB%A9%B4%20%EC%9E%98%ED%82%A4%EC%9B%A0%EB%8B%A4%ED%91%9C" };
+const ALL = [...GAMES.slice(0, 2), WUWA, ...GAMES.slice(2)];   // 첫 화면에 보이는 순서
 function wikiView(opts) {
   // 앱은 명조 화면을 숨겨 두었다가 다시 씁니다. 화면을 고쳤거나 연 지 10분이 지났으면 위키를 새로 엽니다.
   if (window.__ijk) { if (window.__ijkV === opts.v && Date.now() - window.__ijkAt < 6e5) window.__ijk(opts); else { window.__ijkReady = 0; cover(); location.reload(); } return; }
@@ -1286,14 +1348,14 @@ function openSettings() {
     el("label", { class: "opt" }, el("input", { type: "checkbox", id: "dark", checked: view.dark, onchange: e => setDark(e.target.checked) }), "다크모드 (어두운 화면)"),
     el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 위쪽의 ↻를 누르면 새 화면과 시트 수치를 함께 받아요. 체크·메모·그림은 지워지지 않아요." + picCount()),
     el("div", { class: "acts" }, 
-      el("button", { class: "btn", onclick: () => { dlg.close(); (GAME ? [GAME] : GAMES).forEach(g => getPics(g, true)); if (GAME && refOf()) getRefPics(GAME, refOf(), true); } }, "그림 다시 받기")),
+      el("button", { class: "btn", onclick: () => { dlg.close(); (GAME ? [GAME] : GAMES).forEach(g => { getPics(g, true); if (g.site) refreshArt(g); }); if (GAME && refOf()) getRefPics(GAME, refOf(), true); } }, "그림 다시 받기")),
     el("h3", {}, "백업"), el("p", {}, "체크·메모는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
     ...(GAME ? [
     el("h3", {}, "시트 주소 바꾸기"), el("p", {}, "시트가 새 주소로 옮겨졌을 때 붙여넣으세요. 이 기기에만 적용돼요."), url,
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => changeSheet(url.value) }, "이 주소로 바꾸기"),
       sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null)] : [el("h3", {}, "처음 상태로 돌리기"), el("p", {}, "고른 캐릭터, 체크, 메모, 미보유, 고정을 지워요. 누르면 먼저 물어봐요."),
-    el("div", { class: "acts" }, ...[...GAMES, WUWA].map(g => el("button", { class: "btn", onclick: () => { dlg.close(); resetGames([g], g.name + (/[가-힣]$/.test(g.name) && (g.name.charCodeAt(g.name.length - 1) - 44032) % 28 ? "을" : "를")); } }, g.name)), el("button", { class: "btn out", onclick: () => { dlg.close(); resetGames([...GAMES, WUWA], "모든 게임을"); } }, "전체")),
+    el("div", { class: "acts" }, ...ALL.map(g => el("button", { class: "btn", onclick: () => { dlg.close(); resetGames([g], g.name + (/[가-힣]$/.test(g.name) && (g.name.charCodeAt(g.name.length - 1) - 44032) % 28 ? "을" : "를")); } }, g.name)), el("button", { class: "btn out", onclick: () => { dlg.close(); resetGames(ALL, "모든 게임을"); } }, "전체")),
     el("p", { style: "margin-top:18px" }, "시트 주소 바꾸기는 각 게임 화면의 설정에 있어요.")]),
     el("div", { class: "acts", style: "margin-top:20px" }, el("button", { class: "btn", onclick: () => dlg.close() }, "닫기")));
   dlg.showModal();
@@ -1322,7 +1384,7 @@ function resetGames(games, title) {
 function choose(id) { const i = $(id); i.value = ""; i.click(); }
 function backup() {
   const games = {};
-  for (const g of [...GAMES, WUWA]) { const k = "ijalki:" + g.id + ":"; games[g.id] = { user: load("user", {}, k), picked: load("picked", [], k) }; }
+  for (const g of ALL) { const k = "ijalki:" + g.id + ":"; games[g.id] = { user: load("user", {}, k), picked: load("picked", [], k) }; }
   const text = JSON.stringify({ app: "ijalki", games });
   // 안드로이드 앱에서는 휴대폰의 저장 창을 엽니다.
   if (window.IjalkiApp) { window.IjalkiApp.saveBackup(text); return; }
@@ -1334,7 +1396,7 @@ $("pickBackup").onchange = async e => {
   try {
     const b = JSON.parse(await f.text());
     const games = b.games || { [b.game]: { user: b.user, picked: b.picked } };   // 예전 백업은 게임이 하나뿐입니다.
-    const list = b.app === "ijalki" ? [...GAMES, WUWA].filter(g => games[g.id] && games[g.id].user) : [];
+    const list = b.app === "ijalki" ? ALL.filter(g => games[g.id] && games[g.id].user) : [];
     if (!list.length) throw 0;
     if (!confirm(list.map(g => g.name).join(", ") + "의 체크·메모·이미지를 백업 내용으로 바꿀까요?")) return;
     for (const g of list) {

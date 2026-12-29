@@ -29,11 +29,18 @@ jobs:
           cp index.html wuwa.jpg site/
           python3 - <<'PY'
           import hashlib, json, os, re, urllib.request
+          from concurrent.futures import ThreadPoolExecutor
           from html import unescape
           from html.parser import HTMLParser
 
           SHEETS = {"nte": ("1zdtT4Qj5TkNs_Hga9unXHWKlUKSkoZ_mgM2XCM-BZ7o", "0"),
-                    "sp": ("1obl0Z1ZGjExV_qn73PW0KU8vTSyRXz6Ts9mKuCO-45Q", "2007866856")}
+                    "sp": ("1obl0Z1ZGjExV_qn73PW0KU8vTSyRXz6Ts9mKuCO-45Q", "2007866856"),
+                    "ef": ("1CadYlMQTgJGQuNxM86NZrbHiHuNXKiPNJy9_Axr4xys", "0"),
+                    "zzz": ("1C3ZpKCTQJXFwUBgZKZRdLOvGqDGlVijb", "2007866856"),
+                    "hsr": ("1kRQjQrHsgIDqPdnyDCVXG59Ge8AaKm0dyJvj6Vp2AY4", "0"),
+                    "gi": ("1sjVkeR8s41wW0oTtBHC1at9riOxWqyXPcbJscYI8fdE", "1394698652")}
+          # 시트 파일이 커서, 휴대폰이 직접 받지 않고 여기서 작게 줄여 사이트에 두는 게임
+          COPY = {"ef", "zzz", "hsr", "gi"}
           # 찾아보는 탭: (탭 번호, 첫 열 제목). 이 탭의 그림은 구글이 파일로 내보내지 않아 여기서 받아 사이트에 둔다.
           REFS = {"sp": {"장비": ("495437609", "장비 세트명"), "깨달음": ("167093208", "깨달음")}}
           SITE = "https://nria0427.github.io/ijalki/images.json"
@@ -74,7 +81,7 @@ jobs:
           def size(u, n): return re.sub(r"=w\d+-h\d+$", "=s%d" % n, u)
           def clean(t): return " ".join(t.split())
 
-          def collect(html, head="캐릭"):
+          def collect(html, head="캐릭", full=False):
               t = Table(); t.feed(html); rows = t.rows
               # 시트 배경색은 .s12{background-color:#...} 같은 모양 설정에 들어 있다.
               bg = {}
@@ -108,12 +115,13 @@ jobs:
                           if color: colors[name] = color
                           break
               cover = next((first(i)["img"] for i in range(max(start, 0)) if first(i)["img"]), "") or (t.loose[0] if t.loose else "")
+              if full and not cover: cover = next((first(i)["img"] for i in range(start + 1, n) if first(i)["img"] and first(i)["img"] not in {rows[a][0]["img"] for a, b in at.values()}), "")
               # 글자와 숫자가 섞인 열에서 적은 쪽: 구글의 데이터 연결에서는 빈칸으로 온다.
               fills, heads = {}, {}
               if start >= 0:
-                  for i in (start, start + 1):
-                      for j, c in rows[i].items():
-                          h = c["text"].strip().split("\n")[0].strip()
+                  for i in range(start, start + (max(2, first(start)["span"]) if full else 2)):
+                      for j, c in rows[i].items() if i < n else ():
+                          h = clean(c["text"]) if full else c["text"].strip().split("\n")[0].strip()
                           if j and h: heads[j] = h
                   for j, h in heads.items():
                       col = {name: rows[a].get(j, {}).get("text", "").strip() for name, (a, b) in at.items()}
@@ -121,7 +129,13 @@ jobs:
                       txt = {k for k, v in col.items() if v} - num
                       for k in (num if len(num) <= len(txt) else txt):
                           if txt and num: fills.setdefault(k, {})[h] = col[k]
-              return {"images": images, "colors": colors, "cover": size(cover, 320), "fills": fills}
+              if full:
+                  num = lambda v: bool(re.fullmatch(r"-?[\d,]*\.?\d+%?", v))
+                  for j, h in heads.items():
+                      col = [(i, rows[i].get(j, {}).get("text", "").strip()) for i in range(start + max(1, first(start)["span"]), n)]
+                      ns, ts = [x for x in col if x[1] and num(x[1])], [x for x in col if x[1] and not num(x[1])]
+                      if ns and ts: print("   섞인 열", j, h, "| 숫자", len(ns), "| 글자", len(ts), "| 적은 쪽", (ns if len(ns) <= len(ts) else ts)[:12])
+              return {"images": images, "colors": colors, "cover": size(cover, 320), "fills": fills, **({"heads": heads} if full else {})}
 
           def read(url):
               with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
@@ -162,8 +176,28 @@ jobs:
           games = {}
           for key, (sheet, gid) in SHEETS.items():
               got = {"images": {}}
-              try: got = collect(get(os.environ.get("SHEET_HTML") or f"https://docs.google.com/spreadsheets/d/{sheet}/htmlview/sheet?headers=true&gid={gid}"))
+              try: got = collect(get(os.environ.get("SHEET_HTML") or f"https://docs.google.com/spreadsheets/d/{sheet}/htmlview/sheet?headers=true&gid={gid}"), full=key in COPY)
               except Exception as e: print(key, "시트를 읽지 못했습니다:", e)
+              if key in COPY and got["images"]:
+                  old, urls = before.get(key, {}), got.pop("images")
+                  def fetch(x):
+                      try: return x[0], picture(x[1]), True
+                      except Exception as e:
+                          p = old.get("cover", "") if x[0] is None else old.get("pics", {}).get(x[0], "")   # 이번에 못 받은 것은 사이트에 있던 것
+                          try: return x[0], picture(SITE.rsplit("/", 1)[0] + "/" + p) if re.fullmatch(r"pic/\w+\.\w+", p) else "", False
+                          except Exception: return x[0], "", False
+                  with ThreadPoolExecutor(8) as pool: done = list(pool.map(fetch, [(n, size(u, 160)) for n, u in urls.items()] + ([(None, got["cover"])] if got["cover"] else [])))
+                  got["pics"] = {n: p for n, p, ok in done if n is not None and p}; got["cover"] = next((p for n, p, ok in done if n is None), "")
+                  print(key, "| 그림", len(got["pics"]), "/", len(urls), "| 이번에 못 받음", sum(not ok for n, p, ok in done), "| 표지", got["cover"] or "없음", "| 배경색", len(got["colors"]), "| 제목", got["heads"], "| 채운 칸", got["fills"], "|", ", ".join(urls))
+                  games[key] = got; continue
+              if key in COPY:
+                  if key in before:   # 시트를 못 읽었으면 사이트에 있던 그림을 다시 옮겨 둔다.
+                      got = before[key]
+                      for p in [*got.get("pics", {}).values(), got.get("cover", "")]:
+                          try: picture(SITE.rsplit("/", 1)[0] + "/" + p)
+                          except Exception: pass
+                      games[key] = got; print(key, "이전에 모은 그림을 그대로 씁니다.")
+                  continue
               if not got["images"] and key in before:
                   got = before[key]; print(key, "이전에 모은 그림 주소를 그대로 씁니다.")
               games[key] = got
