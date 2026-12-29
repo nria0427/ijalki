@@ -280,7 +280,7 @@ function tint(name) {
 }
 function face(name) {
   const f = el("div", { class: "face", "aria-hidden": "true" }), src = user.images[name] || art.images[name];
-  if (src) f.append(el("img", { alt: "", referrerpolicy: "no-referrer", onerror: () => { f.textContent = name[0]; }, src }));
+  if (src) f.append(el("img", { alt: "", crossorigin: "anonymous", referrerpolicy: "no-referrer", onerror: () => { f.textContent = name[0]; }, src }));
   else f.textContent = name[0];
   return f;
 }

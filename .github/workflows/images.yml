@@ -102,23 +102,6 @@ jobs:
           with open("site/images.json", "w", encoding="utf-8") as f:
               json.dump({"images": images, "colors": colors}, f, ensure_ascii=False)
           PY
-      - name: 그림 표시 원인 확인용 임시 페이지
-        run: |
-          python3 - <<'PY'
-          import json, html, subprocess
-          im = json.load(open("site/images.json"))["images"]; u = list(im.values())[0]
-          base = u.rsplit("=", 1)[0]
-          out = ""
-          for name, extra in [("no referrer", []), ("app referrer", ["-e", "https://nria0427.github.io/"])]:
-              r = subprocess.run(["curl", "-sS", "-D", "-", "-o", "/dev/null", "-A", "Mozilla/5.0", *extra, u], capture_output=True, text=True)
-              out += "== " + name + "\n" + "\n".join(l for l in r.stdout.splitlines() if not l.lower().startswith("set-cookie")) + "\n"
-          sheet = "https://docs.google.com/spreadsheets/d/1zdtT4Qj5TkNs_Hga9unXHWKlUKSkoZ_mgM2XCM-BZ7o/htmlview"
-          r = subprocess.run(["curl", "-sS", "-D", "-", "-o", "/dev/null", "-A", "Mozilla/5.0", sheet + "/sheet?headers=true&gid=0"], capture_output=True, text=True)
-          out += "== sheet\n" + "\n".join(l for l in r.stdout.splitlines() if not l.lower().startswith("set-cookie"))
-          v = [("A no-referrer s240", u, 'referrerpolicy="no-referrer"'), ("B default s240", u, ""), ("C default original", base + "=w87-h62", ""), ("D full referrer", u, 'referrerpolicy="unsafe-url"')]
-          b = "".join(f'<p>{n} <img alt="FAIL" {x} src="{html.escape(s)}" height="60"></p>' for n, s, x in v)
-          open("site/diag.html", "w").write('<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex">' + b + f'<iframe title="sheet" src="{sheet}/sheet?headers=true&amp;gid=0" width="460" height="260"></iframe><pre style="white-space:pre-wrap;font-size:11px">' + html.escape(out) + "</pre>")
-          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
