@@ -23,6 +23,7 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .btn,.fld{min-height:44px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:#fff;white-space:nowrap}
 .fld{font-size:16px;min-width:0}
 .status{margin:2px 0 6px;font-size:13px;color:var(--dim)}
+.art:empty{display:none}
 .status.warn{background:var(--warn-bg);color:var(--warn-ink);padding:8px 10px;border-radius:6px;font-size:14px}
 .find{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-bottom:8px}
 .pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
@@ -66,6 +67,9 @@ tbody tr:last-child>*,tbody [data-last]{border-bottom-width:2px}
 .cell{position:relative;display:grid;place-items:center;width:100%;height:100%;min-height:46px;padding:9px 24px;border:0;background:transparent;white-space:pre;text-align:center;line-height:1.5}
 .name .about{font-size:12px;line-height:1.35;padding:0 4px 2px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .cell>span{display:block;width:max-content;max-width:250px;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}
+summary{padding:9px 0;margin:-6px 0;min-height:24px;color:var(--ink,#111);font-weight:500;cursor:pointer}
+details[open]>summary{margin-bottom:0}
+.guide p{margin:10px 0 0}
 .info{padding:9px 16px}
 td.note{text-align:left;white-space:normal}
 .note div{position:sticky;left:104px;display:inline-block;max-width:min(calc(100vw - 112px),640px);padding:6px 10px;font-size:13px;line-height:1.45;white-space:pre-line;word-break:keep-all}
@@ -73,7 +77,7 @@ td.note{text-align:left;white-space:normal}
 .cell[aria-pressed=true]::before{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:4px;background:#12833c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/100% no-repeat}
 .old{display:block;margin-top:6px;font-size:13px;background:var(--warn-bg);color:var(--warn-ink);padding:3px 6px;border-radius:4px}
 .none{padding:12px 16px;color:var(--dim);text-align:left}
-.guide{padding:14px 16px 24px;font-size:13px;color:var(--dim);white-space:pre-line;margin:0;max-width:min(100vw,760px);position:sticky;left:0}
+.guide{padding:12px 16px 24px;font-size:13px;color:var(--dim);white-space:pre-line;margin:0;max-width:min(100vw,760px);position:sticky;left:0}
 .tabs{display:flex;background:var(--bar);border-top:1px solid var(--soft);padding-bottom:env(safe-area-inset-bottom)}
 .tabs button{min-height:46px;padding:0 24px;border:0;background:transparent;font-weight:600}
 .tabs button[aria-selected=true]{background:#dfe6ea;color:var(--accent)}
@@ -138,7 +142,7 @@ function save(k, v) {
 let user, picked, data, art, sheetId;
 const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
 const emptyArt = { images: {}, colors: {}, cover: "", fills: {} };
-let view = Object.assign({ fold: false, small: false }, load("view", {}, "ijalki:"));   // 시트만 보기, 글자 작게
+let view = Object.assign({ fold: false, small: false, open: {} }, load("view", {}, "ijalki:"));   // 시트만 보기, 글자 작게
 let state = {};
 function useGame(g) {
   GAME = g; KEY = "ijalki:" + g.id + ":";
@@ -268,7 +272,7 @@ async function refresh(arg) {
   const id = typeof arg === "string" ? arg : sheetId, moved = id !== sheetId, mine = state;
   let ok = false;
   state.loading = true; state.error = ""; state.notice = ""; state.pending = null; drawStatus();
-  refreshArt(GAME);
+  refreshArt(GAME); retryArt();
   try {
     const tables = await Promise.all(GAME.tabs.map(t => fetchTab(t, id)));
     if (mine !== state) return false;
@@ -330,19 +334,73 @@ function tint(name) {
   const t = data.tabs[0], c = t.chars.find(x => x.name === name), text = c ? c.rows.flat().join("\n") : "";
   return GAME.tints[Object.keys(GAME.tints).find(k => text.includes(k))] || "";
 }
-function face(name) { return picture(user.images[name] || art.images[name], name[0]); }
-function picture(src, letter) {
+function face(name) { return picture(user.images[name] || art.images[name], name[0], GAME.id + "|" + name); }
+/* 시트의 그림은 한 번만 받아 이 기기에 저장해 두고 씁니다. 한꺼번에 많이 요청하면 구글이 막을 수 있어 세 장씩 받습니다. */
+const shots = new Map(), queue = [], DAY = 864e5;
+let live = 0, hold = 0, streak = 0, refused = "";
+const shelf = () => window.caches ? caches.open("ijalki-art") : Promise.reject(new Error("저장소 없음"));
+const shelfKey = id => new URL("art-cache/" + encodeURIComponent(id), location.origin + location.pathname).href;
+const pictureOf = url => el("img", { alt: "", src: url });
+function picture(src, letter, id) {
   const f = el("div", { class: "face", "aria-hidden": "true" });
   f.textContent = letter;
-  // 그림은 다 받은 뒤에 글자와 바꿉니다. 실패하면 잠시 뒤 두 번 더 시도합니다.
-  const attempt = n => {
-    const img = el("img", { alt: "", crossorigin: "anonymous", referrerpolicy: "no-referrer",
-      onload: () => f.replaceChildren(img), onerror: () => { if (n < 2) setTimeout(() => attempt(n + 1), 1500 * (n + 1)); } });
-    img.src = src;
-  };
-  if (src) attempt(0);
+  if (!src) return f;
+  if (src.startsWith("data:")) { f.replaceChildren(pictureOf(src)); return f; }
+  let s = shots.get(id);
+  if (!s) { s = { id, src, url: "", faces: new Set(), tries: 0, busy: false }; shots.set(id, s); ask(s); }
+  else if (s.src !== src) { s.src = src; s.tries = 0; ask(s); }
+  if (s.url) f.replaceChildren(pictureOf(s.url)); else s.faces.add(f);
   return f;
 }
+function show(s, blob) {
+  s.url = URL.createObjectURL(blob);
+  s.faces.forEach(f => f.replaceChildren(pictureOf(s.url)));
+  s.faces.clear();
+}
+async function ask(s) {
+  if (s.busy) return;
+  s.busy = true;
+  try {
+    const hit = await (await shelf()).match(shelfKey(s.id));
+    if (hit) {
+      const same = hit.headers.get("x-src") === s.src, fresh = Date.now() - Number(hit.headers.get("x-at")) < DAY;
+      if (!s.url) show(s, await hit.blob());
+      // 주소가 바뀌어도 저장한 그림을 계속 쓰고, 하루에 한 번만 새로 받습니다.
+      if (same || fresh) { s.busy = false; return; }
+    }
+  } catch (e) { /* 저장소를 못 쓰면 그냥 받습니다. */ }
+  queue.push(s); pump();
+}
+function pump() {
+  while (live < 3 && queue.length && Date.now() >= hold) {
+    live++;
+    grab(queue.shift()).finally(() => { live--; pump(); });
+  }
+  drawArtNote();
+}
+async function grab(s) {
+  const src = s.src;
+  try {
+    const r = await fetch(src, { credentials: "omit", referrerPolicy: "no-referrer" });
+    if (!r.ok) throw new Error(String(r.status));
+    const blob = await r.blob();
+    if (!blob.type.startsWith("image/")) throw new Error("그림 아님");
+    show(s, blob); s.busy = false; streak = 0; refused = "";
+    try { await (await shelf()).put(shelfKey(s.id), new Response(blob, { headers: { "content-type": blob.type, "x-src": src, "x-at": String(Date.now()) } })); } catch (e) {}
+  } catch (e) {
+    refused = /^\d+$|아님/.test(e.message) ? e.message : "연결 거절";
+    // 막히면 점점 더 오래 쉬었다가 다시 받습니다.
+    if (Date.now() >= hold) { const rest = [2, 5, 15, 45, 90][Math.min(streak++, 4)] * 1000; hold = Date.now() + rest; setTimeout(pump, rest + 50); }
+    if (++s.tries < 8) queue.push(s); else s.busy = false;
+  }
+}
+function retryArt() { shots.forEach(s => { if (!s.url && !s.busy) { s.tries = 0; ask(s); } }); }
+function artNote() {
+  const mine = [...shots.values()].filter(s => GAME ? s.id.startsWith(GAME.id + "|") && !s.id.endsWith("|") : s.id.endsWith("|")), got = mine.filter(s => s.url).length;
+  if (got === mine.length || !(queue.length + live) && !refused) return "";
+  return "그림 " + got + "/" + mine.length + (refused ? " · 구글이 그림을 안 보내 줌(" + refused + "). " + (queue.length + live ? "자동으로 다시 받는 중" : "↻를 누르면 다시 받아요") : " 받는 중");
+}
+function drawArtNote() { const n = $("artNote"); if (n) n.textContent = artNote(); }
 const isInfo = k => GAME.aboutHeads.concat(GAME.noteHeads).some(n => sameHead(k, n));
 const checkId = (name, tab, n, head) => [name, tab.name + (n ? "#" + (n + 1) : ""), keyOf(head)].join("|");
 function progress(tab, c) {
@@ -364,6 +422,7 @@ function buildShell() {
       el("div", { class: "top" }, el("button", { class: "btn home", onclick: goHome }, "← 게임"), el("h1", {}, GAME.title),
         el("button", { class: "btn", "aria-label": "새로고침", onclick: refresh }, "↻"), el("button", { class: "btn", onclick: openSettings }, "설정")),
       el("p", { id: "status", class: "status", role: "status" }),
+        el("p", { id: "artNote", class: "status art" }),
       el("div", { id: "chooser" },
         el("div", { class: "find" },
           el("input", { class: "fld", type: "search", placeholder: "이름 검색", "aria-label": "캐릭터 이름 검색", oninput: e => { state.q = e.target.value; drawPick(); } }),
@@ -380,6 +439,7 @@ function drawStatus() {
     : state.error ? state.error + (data ? " " + when + "에 저장한 내용을 보여 드려요." : " 위쪽 ↻ 버튼을 눌러 주세요.")
     : state.pending ? "시트 구조가 바뀐 것 같아요. " + state.pending.why + " " + when + "에 저장한 내용을 보여 드려요."
     : data ? when + "에 시트에서 불러옴" + (state.notice ? ". 시트 구조가 바뀐 것 같아요. " + state.notice : "") : "";
+  drawArtNote();
   if (state.pending && !state.loading) s.append(el("button", { class: "btn", style: "display:block;margin-top:8px", onclick: () => {
     accept(state.pending.next, state.pending.id); drawAll();
   } }, "새 내용으로 보기"));
@@ -404,7 +464,7 @@ function drawTable() {
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop;
   if (!data) { pane.replaceChildren(el("p", { class: "empty" }, state.loading ? "" : "아직 불러온 내용이 없어요. 위쪽 ↻ 버튼을 눌러 주세요.")); return; }
   const tab = data.tabs[state.tab] || data.tabs[0], names = picked.filter(n => data.tabs.some(t => t.chars.some(c => c.name === n)));
-  const foot = el("p", { class: "guide" }, tab.guide + "\n\n출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, GAME.source));
+  const foot = el("div", { class: "guide" }, tab.guide ? folding("유의사항", tab.guide, "guide") : null, el("p", {}, "출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, GAME.source)));
   if (!names.length) { pane.replaceChildren(el("p", { class: "empty" }, "위에서 캐릭터를 누르면 그 캐릭터의 시트만 여기에 나와요. 여러 명을 누르면 누른 순서대로 이어져요."), foot); return; }
   const show = tab.heads.map((h, j) => j).filter(j => !isInfo(keyOf(tab.heads[j])));
   const bodies = names.map(name => {
@@ -413,6 +473,7 @@ function drawTable() {
     const rows = (c ? c.rows : []).map((r, i) => ({ r, i })).filter(x => show.some(j => x.r[j]));
     const main = data.tabs[0], mc = main.chars.find(v => v.name === name);
     const about = mc ? GAME.aboutHeads.map(h => valueOf(main, mc, h)).filter(Boolean).map(v => v.replace(/\n/g, " ")).join(" · ") : "";
+    const has = c ? GAME.noteHeads.filter(h => valueOf(tab, c, h)) : [];
     const extra = c ? GAME.noteHeads.map(h => { const v = valueOf(tab, c, h); return v && GAME.noteHeads.length > 1 ? "[" + h + "]\n" + v : v; }).filter(Boolean).join("\n") : "";
     const span = Math.max(rows.length, 1) + (extra ? 1 : 0);
     const count = el("small", {});
@@ -420,7 +481,7 @@ function drawTable() {
     showCount();
     const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), about ? el("small", { class: "about" }, about) : null, count));
     const body = el("tbody", {}); body.style.setProperty("--bg", tint(name) || "#fff");
-    const noteRow = extra ? el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, extra))) : null;
+    const noteRow = extra ? el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, extra.length > 70 || extra.split("\n").length > 3 ? folding(has.join(" · "), extra, GAME.id + "|" + tab.name + "|" + name) : extra))) : null;
     if (!rows.length) {
       body.append(el("tr", {}, th, el("td", { colSpan: show.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
       if (noteRow) body.append(noteRow);
@@ -457,6 +518,14 @@ function drawTable() {
   pane.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.nameHead), ...show.map(j => el("th", { scope: "col" }, tab.heads[j])))), ...bodies), foot);
   pane.scrollLeft = x; pane.scrollTop = y;
 }
+/* 긴 글은 접어 두고, 펼친 것은 기억합니다. */
+function folding(title, text, id) {
+  return el("details", { open: !!view.open[id], ontoggle: e => {
+    if (e.target.open === !!view.open[id]) return;
+    if (e.target.open) view.open[id] = 1; else delete view.open[id];
+    saveView();
+  } }, el("summary", {}, title), text);
+}
 function drawTabs() {
   if (!data) return;
   if (state.tab >= data.tabs.length) state.tab = 0;
@@ -471,10 +540,11 @@ function drawHome() {
   $("app").replaceChildren(el("div", { class: "games" }, el("h1", {}, "어떤 게임을 볼까요?"),
     el("div", { class: "cards" }, ...GAMES.map(g => {
       const saved = Object.assign({}, emptyArt, load("art", {}, "ijalki:" + g.id + ":")), n = load("picked", [], "ijalki:" + g.id + ":").length;
-      const pic = picture(saved.cover, g.icon);
+      const pic = picture(saved.cover, g.icon, g.id + "|");
       pic.style.background = g.iconBg; pic.style.color = g.iconInk;
       return el("button", { class: "game", onclick: () => { location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
-    }))));
+    })), el("p", { id: "artNote", class: "status art" })));
+  drawArtNote();
 }
 function goHome() { if (dlg.open) dlg.close(); location.hash = ""; }
 /* 주소 뒤의 #nte, #sp로 화면을 정합니다. 휴대폰의 뒤로 가기도 이 순서를 따릅니다. */
