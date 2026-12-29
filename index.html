@@ -41,7 +41,7 @@ th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);tex
 thead th{position:sticky;top:0;z-index:2;background:#fff;padding:8px 14px;white-space:pre;font-weight:700;border-bottom-width:2px}
 tbody th,thead th:first-child{position:sticky;left:0;z-index:1;border-right-width:2px}
 thead th:first-child{z-index:3;padding:8px 4px}
-tbody th{width:92px;min-width:92px;font-weight:400;background:var(--bg,#fff);height:1px}
+tbody th{border-bottom-width:2px;width:104px;min-width:104px;max-width:104px;font-weight:400;background:var(--bg,#fff);height:1px}
 tbody td{background:var(--bg,#fff);white-space:pre;height:1px}
 tbody tr:last-child>*,tbody [data-last]{border-bottom-width:2px}
 .name{display:flex;flex-direction:column;width:100%;height:100%;min-height:112px;padding:0;border:0;background:transparent}
@@ -50,7 +50,10 @@ tbody tr:last-child>*,tbody [data-last]{border-bottom-width:2px}
 .name strong{border-top:2px solid var(--line);padding:3px 4px 0;font-weight:500;white-space:normal}
 .name small{font-size:12px;padding-bottom:4px;font-variant-numeric:tabular-nums}
 .cell{position:relative;display:grid;place-items:center;width:100%;height:100%;min-height:48px;padding:12px 22px;border:0;background:transparent;white-space:pre;text-align:center;line-height:1.5}
+.name .about{font-size:12px;line-height:1.35;padding:0 4px 2px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .info{padding:12px 16px}
+td.note{text-align:left;white-space:normal}
+.note div{position:sticky;left:104px;display:inline-block;max-width:min(calc(100vw - 112px),640px);padding:6px 10px;font-size:13px;line-height:1.45;white-space:pre-line;word-break:keep-all}
 .cell[aria-pressed=true]{background:rgba(255,255,255,.72);color:#5b656c}
 .cell[aria-pressed=true]::before{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:4px;background:#12833c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/100% no-repeat}
 .old{display:block;margin-top:6px;font-size:13px;background:var(--warn-bg);color:var(--warn-ink);padding:3px 6px;border-radius:4px}
@@ -280,8 +283,14 @@ function tint(name) {
 }
 function face(name) {
   const f = el("div", { class: "face", "aria-hidden": "true" }), src = user.images[name] || art.images[name];
-  if (src) f.append(el("img", { alt: "", crossorigin: "anonymous", referrerpolicy: "no-referrer", onerror: () => { f.textContent = name[0]; }, src }));
-  else f.textContent = name[0];
+  f.textContent = name[0];
+  // 그림은 다 받은 뒤에 글자와 바꿉니다. 실패하면 잠시 뒤 두 번 더 시도합니다.
+  const attempt = n => {
+    const img = el("img", { alt: "", crossorigin: "anonymous", referrerpolicy: "no-referrer",
+      onload: () => f.replaceChildren(img), onerror: () => { if (n < 2) setTimeout(() => attempt(n + 1), 1500 * (n + 1)); } });
+    img.src = src;
+  };
+  if (src) attempt(0);
   return f;
 }
 const checkId = (name, tab, n, head) => [name, tab.name + (n ? "#" + (n + 1) : ""), keyOf(head)].join("|");
@@ -346,29 +355,40 @@ function drawTable() {
   const tab = data.tabs[state.tab] || data.tabs[0], names = picked.filter(n => data.tabs.some(t => t.chars.some(c => c.name === n)));
   const foot = el("p", { class: "guide" }, tab.guide + "\n\n출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, "이환 이잘키 시트"));
   if (!names.length) { pane.replaceChildren(el("p", { class: "empty" }, "위에서 캐릭터를 누르면 그 캐릭터의 시트만 여기에 나와요. 여러 명을 누르면 누른 순서대로 이어져요."), foot); return; }
+  const show = tab.heads.map((h, j) => j).filter(j => !GAME.infoHeads.includes(keyOf(tab.heads[j])));
   const bodies = names.map(name => {
-    const c = tab.chars.find(v => v.name === name), rows = c ? c.rows : [], span = Math.max(rows.length, 1);
+    const c = tab.chars.find(v => v.name === name);
+    // 점검 대상 칸에 내용이 있는 줄만 표에 남깁니다. i는 체크를 저장할 때 쓰는 원래 줄 번호입니다.
+    const rows = (c ? c.rows : []).map((r, i) => ({ r, i })).filter(x => show.some(j => x.r[j]));
+    const main = data.tabs[0], mc = main.chars.find(v => v.name === name);
+    const about = mc ? [valueOf(main, mc, GAME.elementHead), valueOf(main, mc, GAME.roleHead)].filter(Boolean).map(v => v.replace(/\n/g, " ")).join(" · ") : "";
+    const extra = c ? tab.heads.map((h, j) => j).filter(j => !show.includes(j) && ![GAME.elementHead, GAME.roleHead].includes(keyOf(tab.heads[j])))
+      .map(j => c.rows.map(r => r[j]).filter(Boolean).join("\n")).filter(Boolean).join("\n") : "";
+    const span = Math.max(rows.length, 1) + (extra ? 1 : 0);
     const count = el("small", {});
     const showCount = () => { count.textContent = (rows.length ? progress(tab, c) : "") + (user.notes[name] ? " · 메모" : ""); };
     showCount();
-    const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), count));
+    const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), about ? el("small", { class: "about" }, about) : null, count));
     const body = el("tbody", {}); body.style.setProperty("--bg", tint(name) || "#fff");
+    const noteRow = extra ? el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, extra))) : null;
     if (!rows.length) {
-      body.append(el("tr", {}, th, el("td", { colSpan: tab.heads.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
+      body.append(el("tr", {}, th, el("td", { colSpan: show.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
+      if (noteRow) body.append(noteRow);
       return body;
     }
-    rows.forEach((r, i) => {
+    rows.forEach(({ r, i: line }, i) => {
       const tr = el("tr", {}, i === 0 ? th : null);
-      r.forEach((v, j) => {
+      show.forEach(j => {
+        const v = r[j];
         // 덧붙임 줄에서 빈 칸은 시트처럼 위 칸과 합쳐서 보여 줍니다.
         if (i > 0 && !v) return;
-        let end = i + 1; while (end < rows.length && !rows[end][j]) end++;
+        let end = i + 1; while (end < rows.length && !rows[end].r[j]) end++;
         const td = el("td", { rowSpan: end - i });
         if (end === rows.length) td.dataset.last = "";
         const head = tab.heads[j];
-        if (!v || GAME.infoHeads.includes(keyOf(head))) td.append(el("div", { class: "info" }, v));
+        if (!v) td.append(el("div", { class: "info" }, v));
         else {
-          const id = checkId(name, tab, i, head), old = user.checks[id];
+          const id = checkId(name, tab, line, head), old = user.checks[id];
           const note = old && old !== v ? el("span", { class: "old" }, "시트가 바뀜. 이전 값:\n" + old) : null;
           td.append(el("button", { class: "cell", "aria-pressed": String(old === v), onclick: e => {
             const on = user.checks[id] !== v;
@@ -381,9 +401,10 @@ function drawTable() {
       });
       body.append(tr);
     });
+    if (noteRow) body.append(noteRow);
     return body;
   });
-  pane.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.nameHead), ...tab.heads.map(h => el("th", { scope: "col" }, h)))), ...bodies), foot);
+  pane.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.nameHead), ...show.map(j => el("th", { scope: "col" }, tab.heads[j])))), ...bodies), foot);
   pane.scrollLeft = x; pane.scrollTop = y;
 }
 function drawTabs() {
