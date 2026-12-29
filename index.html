@@ -189,7 +189,7 @@ function save(k, v) {
   try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; }
   catch (e) { alert("브라우저 저장 공간이 부족하거나 막혀 있어서 저장하지 못했어요."); return false; }
 }
-let user, picked, data, art, sheetId;
+let user, picked, solo, data, art, sheetId;
 const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
 const emptyArt = { colors: {}, fills: {} };
 let view = Object.assign({ fold: false, small: false, dark: false, open: {} }, load("view", {}, "ijalki:"));   // 시트만 보기, 글자 작게
@@ -199,7 +199,7 @@ function useGame(g) {
   GAME = g; KEY = "ijalki:" + g.id + ":";
   user = Object.assign({ checks: {}, notes: {}, images: {} }, load("user", {}));
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
-  matchOne();
+  solo = load("solo", ""); oldMany();
   data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
   art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 배경색과, 구글이 비워 보내는 칸
   sheetId = load("sheetId", "") || g.sheetId;        // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
@@ -593,15 +593,22 @@ function progress(tab, c) {
   }));
   return n + "/" + all;
 }
-function toggle(name) {
-  picked = picked.includes(name) ? picked.filter(x => x !== name) : view.one ? [name] : picked.concat(name);
-  save("picked", picked); drawPick(); if (view.one) $("pane").scrollTo(0, 0); drawTable();
+/* 한 명만 보기는 고른 목록(picked)을 건드리지 않고, 보고 있는 한 명(solo)만 바꿉니다. 정한 사람이 없으면 1번을 보여 줍니다. */
+function shown() {
+  if (!view.one) return picked;
+  const known = n => data && data.tabs.some(t => t.chars.some(c => c.name === n)), n = known(solo) ? solo : picked.find(known);
+  return n ? [n] : [];
 }
-/* 한 명만 보기를 켜면 마지막에 누른 캐릭터만 남기고, 고른 여러 명은 따로 적어 두었다가 끄면 되살립니다. */
-function matchOne() {
-  const many = load("many", []);
-  if (view.one && picked.length > 1) { save("many", picked); picked = picked.slice(-1); save("picked", picked); }
-  else if (!view.one && many.length) { picked = many.concat(picked.filter(n => !many.includes(n))); save("picked", picked); save("many", []); }
+function toggle(name) {
+  if (view.one) { solo = name; save("solo", solo); }
+  else { picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name); save("picked", picked); }
+  drawPick(); if (view.one) $("pane").scrollTo(0, 0); drawTable();
+}
+/* 예전 방식이 따로 치워 둔 목록이 있으면 고른 목록으로 되돌립니다. */
+function oldMany() {
+  const many = load("many", []); if (!many.length) return;
+  if (view.one && picked.length) { solo = picked[picked.length - 1]; save("solo", solo); }
+  picked = many; save("picked", picked); save("many", []);
 }
 function buildShell() {
   const opt = (label, key, id) => el("select", { class: "fld", id, "aria-label": label === "속성" ? GAME.elementHead : label, onchange: e => { state[key] = e.target.value; drawPick(); } });
@@ -615,7 +622,7 @@ function buildShell() {
         el("div", { class: "find" },
           el("input", { class: "fld", type: "search", placeholder: "이름 검색", "aria-label": "캐릭터 이름 검색", oninput: e => { state.q = e.target.value; drawPick(); } }),
           opt("포지션", "role", "role"), opt("속성", "el", "elem")),
-        el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); matchOne(); drawPick(); drawTable(); } }), "한 명만 보기"),
+        el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"),
         el("div", { id: "pick", class: "pick", role: "group", "aria-label": "캐릭터 고르기" })),
       el("div", { id: "refbar", class: "find ref", hidden: true },
         el("input", { class: "fld", type: "search", placeholder: "이름·효과 검색", "aria-label": "이름이나 효과 검색", oninput: e => { state.rq = e.target.value; drawTable(); } }),
@@ -644,8 +651,8 @@ function drawPick() {
   fill("elem", GAME.elementHead === "적합속성" ? "속성" : GAME.elementHead, [...new Set(t.chars.map(c => valueOf(t, c, GAME.elementHead)).filter(Boolean))], state.el);
   const list = t.chars.filter(c => (!q || c.name.toLowerCase().includes(q)) && (!state.role || valueOf(t, c, GAME.roleHead).includes(state.role)) && (!state.el || valueOf(t, c, GAME.elementHead) === state.el));
   box.replaceChildren(...list.map(c => {
-    const at = picked.indexOf(c.name);
-    const b = el("button", { class: "who", "aria-pressed": String(at >= 0), onclick: () => toggle(c.name) }, face(c.name), el("span", {}, c.name), at >= 0 && !view.one ? el("b", {}, String(at + 1)) : null);
+    const at = picked.indexOf(c.name), now = shown();
+    const b = el("button", { class: "who", "aria-pressed": String(now.includes(c.name)), onclick: () => toggle(c.name) }, face(c.name), el("span", {}, c.name), at >= 0 ? el("b", {}, String(at + 1)) : null);
     b.style.setProperty("--bg", shade(tint(c.name)));
     return b;
   }));
@@ -670,7 +677,7 @@ function drawTable() {
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop;
   if (!data) { pane.replaceChildren(el("p", { class: "empty" }, state.loading ? "" : "아직 불러온 내용이 없어요. 위쪽 ↻ 버튼을 눌러 주세요.")); return; }
   if (refOf()) { drawRef(refOf()); return; }
-  const tab = data.tabs[state.tab] || data.tabs[0], names = picked.filter(n => data.tabs.some(t => t.chars.some(c => c.name === n)));
+  const tab = data.tabs[state.tab] || data.tabs[0], names = shown().filter(n => data.tabs.some(t => t.chars.some(c => c.name === n)));
   const foot = el("div", { class: "guide" }, tab.guide ? folding("유의사항", tab.guide, "guide") : null, el("p", {}, "출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, GAME.source)));
   if (!names.length) { pane.replaceChildren(el("p", { class: "empty" }, "위에서 캐릭터를 누르면 그 캐릭터의 시트만 여기에 나와요. 여러 명을 누르면 누른 순서대로 이어져요."), foot); return; }
   const show = tab.heads.map((h, j) => j).filter(j => !isInfo(keyOf(tab.heads[j])));
@@ -776,7 +783,7 @@ function long(v, id) {
 function drawRef(tab) {
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop, flat = t => t.replace(/\s+/g, " ").trim(), main = data.tabs[0], job = GAME.id + "|#" + tab.name;
   const uses = GAME.refs.find(r => r.name === tab.name).uses, q = (state.rq || "").trim().toLowerCase(), saved = load("pics#" + tab.name, {}), colors = saved.colors || {}, got = saved.got || [], copy = sheetId === GAME.sheetId && (art.refs || {})[tab.name] || {};
-  const users = n => picked.filter(p => { const c = main.chars.find(v => v.name === p); return c && valueOf(main, c, uses).split("\n").some(l => { const t = flat(l); return t === n || t.startsWith(n + " (") || t.startsWith(n + "("); }); });
+  const users = n => shown().filter(p => { const c = main.chars.find(v => v.name === p); return c && valueOf(main, c, uses).split("\n").some(l => { const t = flat(l); return t === n || t.startsWith(n + " (") || t.startsWith(n + "("); }); });
   const list = tab.items.map(i => ({ i, by: users(i.name) })).filter(({ i, by }) => (!state.mine || by.length) && (!q || (i.name + " " + i.vals.join(" ")).toLowerCase().includes(q)));
   // 이름을 누른 것은 누른 순서대로 맨 위에 둡니다.
   const pins = load("pins#" + tab.name, []).filter(n => tab.items.some(i => i.name === n)), place = x => { const k = pins.indexOf(x.i.name); return k < 0 ? pins.length : k; };
@@ -784,7 +791,7 @@ function drawRef(tab) {
   const pin = n => { save("pins#" + tab.name, pins.includes(n) ? pins.filter(x => x !== n) : [...pins, n]); drawTable(); };
   $("mine").setAttribute("aria-pressed", String(!!state.mine));
   const foot = el("div", { class: "guide" }, tab.guide ? folding("유의사항", tab.guide, "guide") : null, el("p", {}, "출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, GAME.source)));
-  if (!list.length) { pane.replaceChildren(el("p", { class: "empty" }, state.mine && !picked.length ? "‘세팅’ 탭에서 캐릭터를 먼저 골라 주세요." : "맞는 것이 없어요."), foot); return; }
+  if (!list.length) { pane.replaceChildren(el("p", { class: "empty" }, state.mine && !shown().length ? "‘세팅’ 탭에서 캐릭터를 먼저 골라 주세요." : "맞는 것이 없어요."), foot); return; }
   pane.replaceChildren(el("table", { class: "reftable" }, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.head), ...tab.heads.map(h => el("th", { scope: "col" }, h)))),
     ...list.map(({ i, by }) => {
       const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("button", { class: "name", "aria-pressed": String(pins.includes(i.name)), "aria-label": i.name + " 위에 고정", onclick: () => pin(i.name) }, pins.includes(i.name) ? el("b", {}, String(pins.indexOf(i.name) + 1)) : null, got.includes(i.name) || copy[i.name] ? picture(got.includes(i.name) ? "" : copy[i.name], i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
@@ -991,6 +998,18 @@ window.ijalkiWiki = text => {
   dlg.addEventListener("pointerdown", e => { down = outside(e); });
   dlg.addEventListener("click", e => { if (down && outside(e)) dlg.close(); down = false; });
 }
+/* 지금 탭에서 이 캐릭터의 체크를 모두 풉니다. 창을 닫기 전까지는 같은 버튼으로 되돌릴 수 있습니다. */
+function clearChecks(name) {
+  const tab = data && data.tabs[state.tab], c = tab && tab.chars && tab.chars.find(v => v.name === name), ids = [];
+  if (c) c.rows.forEach((r, i) => r.forEach((v, j) => { const id = checkId(name, tab, i, tab.heads[j]); if (v && user.checks[id]) ids.push(id); }));
+  if (!ids.length) return null;
+  const label = "체크 모두 해제 (" + ids.length + "개)"; let kept = null;
+  return el("button", { class: "btn", onclick: e => {
+    if (kept) { Object.assign(user.checks, kept); kept = null; }
+    else { kept = {}; ids.forEach(id => { kept[id] = user.checks[id]; delete user.checks[id]; }); }
+    e.currentTarget.textContent = kept ? "되돌리기" : label; save("user", user); drawTable();
+  } }, label);
+}
 function openChar(name) {
   const memo = el("textarea", { "aria-label": name + " 메모", placeholder: "예: 치확 부옵 더 파밍하기" });
   memo.value = user.notes[name] || "";
@@ -1000,7 +1019,8 @@ function openChar(name) {
   };
   dlg.replaceChildren(el("h2", { tabindex: "-1", autofocus: "" }, name + " 메모"), memo, el("div", { class: "acts" },
     el("button", { class: "btn", onclick: () => dlg.close() }, "저장하고 닫기"),
-    el("button", { class: "btn out", onclick: () => { dlg.close(); if (picked.includes(name)) toggle(name); } }, "선택한 캐릭터에서 빼기"),
+    clearChecks(name),
+    !view.one && picked.includes(name) ? el("button", { class: "btn out", onclick: () => { dlg.close(); if (picked.includes(name)) toggle(name); } }, "선택한 캐릭터에서 빼기") : null,
     el("button", { class: "btn", onclick: () => { imageFor = name; choose("pickOne"); } }, "이미지 직접 등록"),
     user.images[name] ? el("button", { class: "btn", onclick: () => { delete user.images[name]; dlg.close(); drawPick(); } }, "등록한 이미지 지우기") : null));
   dlg.showModal();
@@ -1036,7 +1056,7 @@ function openSettings() {
     el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 위쪽의 ↻를 누르면 새 화면과 시트 수치를 함께 받아요. 체크·메모·그림은 지워지지 않아요." + picCount()),
     el("div", { class: "acts" }, 
       el("button", { class: "btn", onclick: () => { dlg.close(); (GAME ? [GAME] : GAMES).forEach(g => getPics(g, true)); if (GAME && refOf()) getRefPics(GAME, refOf(), true); } }, "그림 다시 받기")),
-    ...(GAME ? [el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); save("many", []); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기"))] : []),
+    ...(GAME ? [el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); solo = ""; save("solo", solo); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기"))] : []),
     el("h3", {}, "백업"), el("p", {}, "체크·메모·등록한 이미지는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
     ...(GAME ? [el("h3", {}, "이미지 여러 장 등록"), el("p", {}, "파일 이름을 캐릭터 이름과 같게 해 주세요. 예: 신데렐라.png"),
@@ -1102,6 +1122,7 @@ $("pickBackup").onchange = async e => {
       for (const k of ["checks", "notes", "images"]) next[k] = Object.assign({}, from.user[k]);
       for (const k in next.images) if (!/^data:image\//.test(next.images[k])) delete next.images[k];
       localStorage.setItem("ijalki:" + g.id + ":user", JSON.stringify(next));
+      localStorage.removeItem("ijalki:" + g.id + ":many");
       localStorage.setItem("ijalki:" + g.id + ":picked", JSON.stringify((from.picked || []).filter(x => typeof x === "string")));
       if (g === WUWA) localStorage.setItem("ijalki:ww:at", JSON.stringify(Date.now()));
     }
