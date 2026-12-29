@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="이잘키">
+<title>이잘키 · 이환</title>
+<style>
+:root{--ink:#111;--dim:#555f66;--line:#111;--soft:#cfd6db;--bar:#f3f5f6;--accent:#0b57d0;--warn-bg:#fdf0d2;--warn-ink:#5f3d00;color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+a{color:var(--accent)}
+#app{height:100dvh;min-height:480px;display:flex;flex-direction:column}
+.bar{background:var(--bar);border-bottom:1px solid var(--soft);padding:max(8px,env(safe-area-inset-top)) 12px 8px}
+.top{display:flex;align-items:center;gap:8px}
+h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap}
+.btn,.fld{min-height:44px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:#fff;white-space:nowrap}
+.fld{font-size:16px;min-width:0}
+.status{margin:2px 0 6px;font-size:13px;color:var(--dim)}
+.status.warn{background:var(--warn-bg);color:var(--warn-ink);padding:8px 10px;border-radius:6px;font-size:14px}
+.find{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-bottom:8px}
+.pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
+@media (min-width:820px){.pick{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,64px)}.find{max-width:560px}}
+.who{position:relative;padding:0;border:1px solid var(--soft);border-radius:6px;background:#fff;overflow:hidden}
+.who[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.who span{display:block;font-size:12px;line-height:1.3;padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:#fff;font-size:13px;border-radius:0 0 6px 0}
+.face{display:grid;place-items:center;height:56px;font-size:22px;font-weight:700;overflow:hidden;background:var(--bg,#fff)}
+.face img{width:100%;height:100%;object-fit:contain;display:block}
+.pane{flex:1;min-height:200px;overflow:auto;background:#fff}
+.empty{padding:28px 16px;color:var(--dim);margin:0}
+/* 시트와 같은 표 */
+table{border-collapse:separate;border-spacing:0;font-size:15px}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);text-align:center;vertical-align:middle;padding:0}
+thead th{position:sticky;top:0;z-index:2;background:#fff;padding:8px 14px;white-space:pre;font-weight:700;border-bottom-width:2px}
+tbody th,thead th:first-child{position:sticky;left:0;z-index:1;border-right-width:2px}
+thead th:first-child{z-index:3;padding:8px 4px}
+tbody th{width:92px;min-width:92px;font-weight:400;background:var(--bg,#fff);height:1px}
+tbody td{background:var(--bg,#fff);white-space:pre;height:1px}
+tbody tr:last-child>*,tbody [data-last]{border-bottom-width:2px}
+.name{display:flex;flex-direction:column;width:100%;height:100%;min-height:112px;padding:0;border:0;background:transparent}
+.name .face{flex:1;height:auto;min-height:64px}
+.name .face img{height:70px}
+.name strong{border-top:2px solid var(--line);padding:3px 4px 0;font-weight:500;white-space:normal}
+.name small{font-size:12px;padding-bottom:4px;font-variant-numeric:tabular-nums}
+.cell{position:relative;display:grid;place-items:center;width:100%;height:100%;min-height:48px;padding:12px 22px;border:0;background:transparent;white-space:pre;text-align:center;line-height:1.5}
+.info{padding:12px 16px}
+.cell[aria-pressed=true]{background:rgba(255,255,255,.72);color:#5b656c}
+.cell[aria-pressed=true]::before{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:4px;background:#12833c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/100% no-repeat}
+.old{display:block;margin-top:6px;font-size:13px;background:var(--warn-bg);color:var(--warn-ink);padding:3px 6px;border-radius:4px}
+.none{padding:12px 16px;color:var(--dim);text-align:left}
+.guide{padding:14px 16px 24px;font-size:13px;color:var(--dim);white-space:pre-line;margin:0;max-width:min(100vw,760px);position:sticky;left:0}
+.tabs{display:flex;background:var(--bar);border-top:1px solid var(--soft);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{min-height:46px;padding:0 24px;border:0;background:transparent;font-weight:600}
+.tabs button[aria-selected=true]{background:#dfe6ea;color:var(--accent)}
+.tabs .fold{margin-left:auto;font-weight:400}
+dialog{width:min(92vw,460px);max-height:88dvh;overflow:auto;border:1px solid var(--soft);border-radius:10px;padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{font-size:18px;margin:0 0 10px}
+dialog h3{font-size:15px;margin:18px 0 4px}
+dialog p{margin:0 0 8px;font-size:14px;color:var(--dim)}
+dialog textarea,dialog .fld{width:100%;font-size:16px}
+dialog textarea{min-height:120px;border:1px solid var(--soft);border-radius:6px;padding:10px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<input type="file" id="pickOne" accept="image/*" hidden>
+<input type="file" id="pickMany" accept="image/*" multiple hidden>
+<input type="file" id="pickBackup" accept=".json,application/json" hidden>
+<script>
+"use strict";
+/* 게임을 추가할 때는 이 설정을 게임별로 늘리면 됩니다. */
+const GAME = {
+  id: "nte", name: "이환",
+  sheetId: "1zdtT4Qj5TkNs_Hga9unXHWKlUKSkoZ_mgM2XCM-BZ7o",
+  tabs: [
+    // 숫자만 있는 열은 구글이 제목 글자를 빼고 보내므로, 제목이 빠진 열이 하나면 이 이름을 씁니다.
+    { gid: "0", name: "세팅", lostHead: "돌파" },
+    { gid: "828034089", name: "종결", lostHead: "" }
+  ],
+  nameHeads: ["캐릭명", "캐릭터명", "캐릭터", "캐릭"], mustHave: ["포지션", "아크", "카트리지", "주옵", "치명타"],
+  elementHead: "적합속성", roleHead: "포지션",
+  infoHeads: ["적합속성", "포지션", "기타"],            // 점검 대상이 아닌 칸
+  roles: ["메인딜러", "서브딜러", "서포터"],
+  // 시트의 배경색을 아직 못 받았을 때만 쓰는 색
+  tints: { "령피증": "#5be5c3", "빛피증": "#e7eef5", "상피증": "#f6ee68" }
+};
+const KEY = "ijalki:" + GAME.id + ":";
+
+/* ---------- 저장 ---------- */
+function load(k, fallback) {
+  try { const v = localStorage.getItem(KEY + k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+}
+function save(k, v) {
+  try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; }
+  catch (e) { alert("브라우저 저장 공간이 부족하거나 막혀 있어서 저장하지 못했어요."); return false; }
+}
+let user = Object.assign({ checks: {}, notes: {}, images: {} }, load("user", {}));
+let picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
+let data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
+let art = load("art", { images: {}, colors: {} });     // 시트의 그림 주소와 배경색
+let sheetId = load("sheetId", "") || GAME.sheetId;     // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
+const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
+let state = { tab: 0, q: "", el: "", role: "", fold: false, loading: false, error: "", notice: "", pending: null };
+
+/* ---------- 구글시트 읽기 ---------- */
+function fetchTab(tab, id) {
+  return new Promise((resolve, reject) => {
+    const cb = "ijalki_" + tab.gid + "_" + Date.now();
+    const s = document.createElement("script");
+    const end = fn => { clearTimeout(timer); s.remove(); window[cb] = () => {}; fn(); };
+    const timer = setTimeout(() => end(() => reject(new Error("응답 시간이 초과됐어요."))), 15000);
+    window[cb] = res => end(() => {
+      if (!res || res.status === "error" || !res.table) reject(new Error("구글이 시트를 보내 주지 않았어요."));
+      else resolve(res.table.rows.map(r => (r.c || []).map(c =>
+        !c || c.v === null || c.v === undefined ? "" : String(c.f || c.v).trim())));
+    });
+    s.onerror = () => end(() => reject(new Error("구글시트에 연결하지 못했어요.")));
+    s.src = "https://docs.google.com/spreadsheets/d/" + id + "/gviz/tq?" +
+      // 다른 시트로 바꾸면 탭 번호가 다르므로 탭 이름으로 찾습니다.
+      (id === GAME.sheetId ? "gid=" + tab.gid : "sheet=" + encodeURIComponent(tab.name)) +
+      "&headers=0&tqx=" + encodeURIComponent("out:json;responseHandler:" + cb) + "&_=" + Date.now();
+    document.head.appendChild(s);
+  });
+}
+/* 표를 읽어 캐릭터별 줄로 묶습니다. 이름이 수치의 위, 아래, 같은 줄 중 어디에 있는지 스스로 판단합니다. */
+function parseTab(rows, tab) {
+  const h = rows.findIndex(r => r.some(v => GAME.nameHeads.includes(v)));
+  if (h < 0) throw new Error("‘" + tab.name + "’ 탭의 구조가 바뀌어서 읽지 못했어요.");
+  const nc = rows[h].findIndex(v => GAME.nameHeads.includes(v));
+  const width = Math.max(...rows.map(r => r.length)), below = rows.slice(h + 1);
+  const cols = [];
+  for (let i = 0; i < width; i++) if (i !== nc && (rows[h][i] || below.some(r => r[i]))) cols.push(i);
+  const first = t => (t || "").split("\n")[0].trim();
+  const lost = cols.filter(i => !rows[h][i]).length === 1 && tab.lostHead && !cols.some(i => first(rows[h][i]) === tab.lostHead);
+  const heads = cols.map(i => rows[h][i] || (lost ? tab.lostHead : "제목 없는 " + (i + 1) + "번째 칸"));
+  const body = below.filter(r => r.some(Boolean)).map(r => ({ name: (r[nc] || "").replace(/\s+/g, " "), vals: cols.map(i => r[i] || "") }));
+  for (const x of body) x.n = x.vals.filter(Boolean).length;
+  const names = body.filter(x => x.name), few = Math.min(3, cols.length);
+  if (!names.length) throw new Error("‘" + tab.name + "’ 탭에서 캐릭터를 찾지 못했어요.");
+  const build = nameBelow => {
+    const out = []; let buf = [];
+    for (const x of body) {
+      if (nameBelow) {
+        if (x.n) buf.push(x.vals);
+        if (x.name) { out.push({ name: x.name, rows: buf }); buf = []; }
+      } else if (x.name) out.push({ name: x.name, rows: x.n ? [x.vals] : [] });
+      else if (out.length) out[out.length - 1].rows.push(x.vals);
+    }
+    // 같은 캐릭터가 두 번 나오면 한 캐릭터의 여러 줄로 합칩니다.
+    const byName = new Map();
+    for (const c of out) if (byName.has(c.name)) byName.get(c.name).rows.push(...c.rows); else byName.set(c.name, c);
+    return [...byName.values()];
+  };
+  const unsure = () => new Error("‘" + tab.name + "’ 탭에서 이름과 세팅의 짝을 확실히 맞추지 못했어요.");
+  let nameBelow;
+  if (names.filter(x => x.n >= few).length > names.length / 2) {
+    if (!body[0].name && body[0].n >= few) throw unsure();
+    nameBelow = false;
+  } else {
+    // 맨 앞뒤의 짧은 안내 줄은 빼고, 표가 수치로 시작하는지 이름으로 시작하는지 봅니다.
+    const core = body.slice(), note = x => !x.name && x.n < few;
+    while (note(core[0])) core.shift();
+    while (note(core[core.length - 1])) core.pop();
+    const startsWithName = !!core[0].name, endsWithName = !!core[core.length - 1].name;
+    if (startsWithName !== endsWithName) nameBelow = endsWithName;
+    else {
+      // 모양만으로 알 수 없으면 마지막 정상 내용과 더 많이 맞는 쪽을 고릅니다.
+      const old = data && data.tabs.find(t => t.name === tab.name);
+      const score = list => !old ? 0 : list.filter(c => {
+        const o = old.chars.find(x => x.name === c.name);
+        return o && o.rows[0] && c.rows[0] && c.rows[0].filter(v => v && o.rows[0].includes(v)).length > c.rows[0].filter(Boolean).length / 2;
+      }).length;
+      const lo = score(build(true)), up = score(build(false));
+      if (lo === up || Math.max(lo, up) < 3) throw unsure();
+      nameBelow = lo > up;
+    }
+  }
+  return { name: tab.name, raw: rows[h].join("|"), guide: rows.slice(0, h).flat().filter(Boolean).join("\n"), nameHead: rows[h][nc], heads, chars: build(nameBelow) };
+}
+const keyOf = head => head.split("\n")[0].trim();
+function valueOf(tab, c, key) {
+  const i = tab.heads.findIndex(h => keyOf(h) === key);
+  return i < 0 ? "" : c.rows.map(r => r[i]).filter(Boolean).join("\n");
+}
+/* 전에 읽은 내용과 비교해 이상한 점을 찾습니다. */
+function suspicious(next, old) {
+  const out = [], now = next.tabs[0], was = old && old.tabs[0];
+  const has = (t, k) => t.heads.some(h => keyOf(h) === k);
+  const gone = GAME.mustHave.filter(k => (!was || has(was, k)) && !has(now, k));
+  if (gone.length) out.push(gone.join(", ") + " 칸이 없어졌어요.");
+  if (was) {
+    if (was.chars.length >= 4 && now.chars.length < was.chars.length * 0.7) out.push("캐릭터가 " + was.chars.length + "명에서 " + now.chars.length + "명으로 줄었어요.");
+    const both = now.chars.map(c => { const o = was.chars.find(x => x.name === c.name); return o ? [valueOf(now, c, GAME.elementHead), valueOf(was, o, GAME.elementHead)] : ["", ""]; }).filter(([a, b]) => a && b);
+    if (both.length >= 4 && both.filter(([a, b]) => a !== b).length > both.length * 0.4) out.push("캐릭터와 속성의 짝이 전과 많이 달라요.");
+  }
+  return out;
+}
+function accept(next, id) {
+  data = next; state.pending = null;
+  if (id !== sheetId) { sheetId = id; save("sheetId", id === GAME.sheetId ? "" : id); }
+  try { localStorage.setItem(KEY + "sheet2", JSON.stringify(data)); } catch (e) {}
+}
+async function refresh(arg) {
+  if (state.loading) return false;
+  const id = typeof arg === "string" ? arg : sheetId, moved = id !== sheetId;
+  let ok = false;
+  state.loading = true; state.error = ""; state.notice = ""; state.pending = null; drawStatus();
+  refreshArt();
+  try {
+    const tables = await Promise.all(GAME.tabs.map(t => fetchTab(t, id)));
+    const tabs = [], notes = [];
+    tables.forEach((rows, i) => {
+      let p = null;
+      try { p = parseTab(rows, GAME.tabs[i]); } catch (e) { if (i === 0 || id === GAME.sheetId) throw e; }
+      // 탭 이름이 없으면 구글이 첫 탭을 대신 보내므로, 첫 탭과 같으면 없는 탭으로 봅니다.
+      if (i > 0 && (!p || p.raw === tabs[0].raw)) notes.push("‘" + GAME.tabs[i].name + "’ 탭을 찾지 못했어요.");
+      else tabs.push(p);
+    });
+    const next = { at: Date.now(), tabs }, odd = suspicious(next, moved ? null : data);
+    if (odd.length && data && !moved) state.pending = { next, id, why: odd.join(" ") };
+    else { accept(next, id); state.notice = odd.concat(notes).join(" "); }
+    ok = true;
+  } catch (e) { state.error = e.message; }
+  state.loading = false;
+  drawAll();
+  return ok;
+}
+/* 시트의 그림 주소와 배경색. GitHub가 몇 시간마다 images.json으로 만들어 둡니다. */
+async function refreshArt() {
+  if (!location.protocol.startsWith("http")) return;
+  try {
+    const r = await fetch("images.json?t=" + Date.now());
+    if (!r.ok) return;
+    const got = await r.json(), next = { images: {}, colors: {} };
+    for (const [k, v] of Object.entries(got.images || {})) if (/^https:\/\/(docs\.google\.com|[a-z0-9-]+\.googleusercontent\.com)\//.test(v)) next.images[k] = v;
+    for (const [k, v] of Object.entries(got.colors || {})) if (/^(#[0-9a-f]{3,8}|rgb\([\d, ]+\))$/i.test(v)) next.colors[k] = v;
+    if (!Object.keys(next.images).length || JSON.stringify(next) === JSON.stringify(art)) return;
+    art = next;
+    try { localStorage.setItem(KEY + "art", JSON.stringify(art)); } catch (e) {}
+    drawPick(); drawTable();
+  } catch (e) { /* 그림을 못 받아도 글자로 계속 쓸 수 있습니다. */ }
+}
+async function changeSheet(text) {
+  const m = text.match(/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{20,})/);
+  if (!m) { alert("구글시트 주소가 아니에요. 시트를 열고 주소창의 주소를 그대로 붙여넣어 주세요."); return; }
+  const ok = await refresh(m[1]);
+  if (ok) dlg.close();
+  alert(ok ? "이 시트로 바꿨어요. 이 기기에만 적용돼요." : "이 시트를 읽지 못해서 바꾸지 않았어요.\n" + state.error);
+}
+
+/* ---------- 화면 ---------- */
+const $ = id => document.getElementById(id), dlg = $("dlg");
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k in n && typeof v !== "string") n[k] = v;
+    else n.setAttribute(k, v);
+  }
+  n.append(...kids.filter(k => k !== null && k !== undefined && k !== false));
+  return n;
+}
+function tint(name) {
+  if (art.colors[name]) return art.colors[name];
+  const t = data.tabs[0], c = t.chars.find(x => x.name === name), text = c ? c.rows.flat().join("\n") : "";
+  return GAME.tints[Object.keys(GAME.tints).find(k => text.includes(k))] || "";
+}
+function face(name) {
+  const f = el("div", { class: "face", "aria-hidden": "true" }), src = user.images[name] || art.images[name];
+  if (src) f.append(el("img", { alt: "", referrerpolicy: "no-referrer", onerror: () => { f.textContent = name[0]; }, src }));
+  else f.textContent = name[0];
+  return f;
+}
+const checkId = (name, tab, n, head) => [name, tab.name + (n ? "#" + (n + 1) : ""), keyOf(head)].join("|");
+function progress(tab, c) {
+  let n = 0, all = 0;
+  c.rows.forEach((r, i) => r.forEach((v, j) => {
+    if (!v || GAME.infoHeads.includes(keyOf(tab.heads[j]))) return;
+    all++; if (user.checks[checkId(c.name, tab, i, tab.heads[j])] === v) n++;
+  }));
+  return n + "/" + all;
+}
+function toggle(name) {
+  picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name);
+  save("picked", picked); drawPick(); drawTable();
+}
+function buildShell() {
+  const opt = (label, key, id) => el("select", { class: "fld", id, "aria-label": label, onchange: e => { state[key] = e.target.value; drawPick(); } });
+  $("app").replaceChildren(
+    el("div", { class: "bar" },
+      el("div", { class: "top" }, el("h1", {}, GAME.name + " 이잘키"),
+        el("button", { class: "btn", onclick: refresh }, "새로고침"), el("button", { class: "btn", onclick: openSettings }, "설정")),
+      el("p", { id: "status", class: "status", role: "status" }),
+      el("div", { id: "chooser" },
+        el("div", { class: "find" },
+          el("input", { class: "fld", type: "search", placeholder: "이름 검색", "aria-label": "캐릭터 이름 검색", oninput: e => { state.q = e.target.value; drawPick(); } }),
+          opt("포지션", "role", "role"), opt("속성", "el", "elem")),
+        el("div", { id: "pick", class: "pick", role: "group", "aria-label": "캐릭터 고르기" }))),
+    el("div", { id: "pane", class: "pane" }),
+    el("div", { id: "tabs", class: "tabs", role: "tablist", "aria-label": "시트 탭" }));
+}
+function drawStatus() {
+  const s = $("status");
+  const when = data ? new Date(data.at).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  s.className = "status" + (!state.loading && (state.error || state.pending || state.notice) ? " warn" : "");
+  s.textContent = state.loading ? "구글시트에서 불러오는 중…"
+    : state.error ? state.error + (data ? " " + when + "에 저장한 내용을 보여 드려요." : " 새로고침을 눌러 주세요.")
+    : state.pending ? "시트 구조가 바뀐 것 같아요. " + state.pending.why + " " + when + "에 저장한 내용을 보여 드려요."
+    : data ? when + "에 시트에서 불러옴" + (state.notice ? ". 시트 구조가 바뀐 것 같아요. " + state.notice : "") : "";
+  if (state.pending && !state.loading) s.append(el("button", { class: "btn", style: "display:block;margin-top:8px", onclick: () => {
+    accept(state.pending.next, state.pending.id); drawAll();
+  } }, "새 내용으로 보기"));
+}
+function drawPick() {
+  if (!data) return;
+  const t = data.tabs[0], q = state.q.trim().toLowerCase(), box = $("pick"), x = box.scrollLeft;
+  const fill = (id, label, list, cur) => $(id).replaceChildren(...[["", label], ...list.map(v => [v, v])].map(([v, l]) => el("option", { value: v, selected: v === cur }, l)));
+  fill("role", "포지션", GAME.roles, state.role);
+  fill("elem", "속성", [...new Set(t.chars.map(c => valueOf(t, c, GAME.elementHead)).filter(Boolean))], state.el);
+  const list = t.chars.filter(c => (!q || c.name.toLowerCase().includes(q)) && (!state.role || valueOf(t, c, GAME.roleHead).includes(state.role)) && (!state.el || valueOf(t, c, GAME.elementHead) === state.el));
+  box.replaceChildren(...list.map(c => {
+    const at = picked.indexOf(c.name);
+    const b = el("button", { class: "who", "aria-pressed": String(at >= 0), onclick: () => toggle(c.name) }, face(c.name), el("span", {}, c.name), at >= 0 ? el("b", {}, String(at + 1)) : null);
+    b.style.setProperty("--bg", tint(c.name) || "#fff");
+    return b;
+  }));
+  if (!list.length) box.append(el("span", {}, "없음"));
+  box.scrollLeft = x;
+}
+function drawTable() {
+  const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop;
+  if (!data) { pane.replaceChildren(el("p", { class: "empty" }, state.loading ? "" : "아직 불러온 내용이 없어요. 새로고침을 눌러 주세요.")); return; }
+  const tab = data.tabs[state.tab] || data.tabs[0], names = picked.filter(n => data.tabs.some(t => t.chars.some(c => c.name === n)));
+  const foot = el("p", { class: "guide" }, tab.guide + "\n\n출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, "이환 이잘키 시트"));
+  if (!names.length) { pane.replaceChildren(el("p", { class: "empty" }, "위에서 캐릭터를 누르면 그 캐릭터의 시트만 여기에 나와요. 여러 명을 누르면 누른 순서대로 이어져요."), foot); return; }
+  const bodies = names.map(name => {
+    const c = tab.chars.find(v => v.name === name), rows = c ? c.rows : [], span = Math.max(rows.length, 1);
+    const count = el("small", {});
+    const showCount = () => { count.textContent = (rows.length ? progress(tab, c) : "") + (user.notes[name] ? " · 메모" : ""); };
+    showCount();
+    const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), count));
+    const body = el("tbody", {}); body.style.setProperty("--bg", tint(name) || "#fff");
+    if (!rows.length) {
+      body.append(el("tr", {}, th, el("td", { colSpan: tab.heads.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
+      return body;
+    }
+    rows.forEach((r, i) => {
+      const tr = el("tr", {}, i === 0 ? th : null);
+      r.forEach((v, j) => {
+        // 덧붙임 줄에서 빈 칸은 시트처럼 위 칸과 합쳐서 보여 줍니다.
+        if (i > 0 && !v) return;
+        let end = i + 1; while (end < rows.length && !rows[end][j]) end++;
+        const td = el("td", { rowSpan: end - i });
+        if (end === rows.length) td.dataset.last = "";
+        const head = tab.heads[j];
+        if (!v || GAME.infoHeads.includes(keyOf(head))) td.append(el("div", { class: "info" }, v));
+        else {
+          const id = checkId(name, tab, i, head), old = user.checks[id];
+          const note = old && old !== v ? el("span", { class: "old" }, "시트가 바뀜. 이전 값:\n" + old) : null;
+          td.append(el("button", { class: "cell", "aria-pressed": String(old === v), onclick: e => {
+            const on = user.checks[id] !== v;
+            if (on) user.checks[id] = v; else delete user.checks[id];
+            if (note) note.remove();
+            e.currentTarget.setAttribute("aria-pressed", String(on)); save("user", user); showCount();
+          } }, el("span", {}, v, note)));
+        }
+        tr.append(td);
+      });
+      body.append(tr);
+    });
+    return body;
+  });
+  pane.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.nameHead), ...tab.heads.map(h => el("th", { scope: "col" }, h)))), ...bodies), foot);
+  pane.scrollLeft = x; pane.scrollTop = y;
+}
+function drawTabs() {
+  if (!data) return;
+  if (state.tab >= data.tabs.length) state.tab = 0;
+  $("tabs").replaceChildren(...data.tabs.map((t, i) => el("button", { role: "tab", "aria-selected": String(i === state.tab), onclick: () => { state.tab = i; drawTabs(); drawTable(); } }, t.name)),
+    el("button", { class: "fold", "aria-expanded": String(!state.fold), onclick: () => { state.fold = !state.fold; $("chooser").hidden = state.fold; drawTabs(); } }, state.fold ? "캐릭터 펼치기" : "캐릭터 접기"));
+}
+function drawAll() { drawStatus(); drawPick(); drawTable(); drawTabs(); }
+
+/* ---------- 메모·설정 창 ---------- */
+function openChar(name) {
+  const memo = el("textarea", { "aria-label": name + " 메모", placeholder: "예: 치확 부옵 더 파밍하기" });
+  memo.value = user.notes[name] || "";
+  dlg.onclose = () => {
+    if (memo.value.trim()) user.notes[name] = memo.value; else delete user.notes[name];
+    save("user", user); drawTable();
+  };
+  dlg.replaceChildren(el("h2", {}, name + " 메모"), memo, el("div", { class: "acts" },
+    el("button", { class: "btn", onclick: () => dlg.close() }, "저장하고 닫기"),
+    el("button", { class: "btn", onclick: () => { imageFor = name; choose("pickOne"); } }, "이미지 직접 등록"),
+    user.images[name] ? el("button", { class: "btn", onclick: () => { delete user.images[name]; dlg.close(); drawPick(); } }, "등록한 이미지 지우기") : null,
+    el("button", { class: "btn", onclick: () => { dlg.close(); toggle(name); } }, "표에서 빼기")));
+  dlg.showModal();
+}
+function openSettings() {
+  dlg.onclose = null;
+  const url = el("input", { id: "newSheet", class: "fld", type: "url", placeholder: "https://docs.google.com/spreadsheets/…", "aria-label": "새 구글시트 주소" });
+  dlg.replaceChildren(el("h2", {}, "설정"),
+    el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기")),
+    el("h3", {}, "백업"), el("p", {}, "체크·메모·등록한 이미지는 이 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요."),
+    el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
+    el("h3", {}, "이미지 여러 장 등록"), el("p", {}, "파일 이름을 캐릭터 이름과 같게 해 주세요. 예: 링코.png"),
+    el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => choose("pickMany") }, "이미지 고르기")),
+    el("h3", {}, "시트 주소 바꾸기"), el("p", {}, "시트가 새 주소로 옮겨졌을 때 붙여넣으세요. 이 기기에만 적용돼요."), url,
+    el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => changeSheet(url.value) }, "이 주소로 바꾸기"),
+      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null),
+    el("div", { class: "acts", style: "margin-top:20px" }, el("button", { class: "btn", onclick: () => dlg.close() }, "닫기")));
+  dlg.showModal();
+}
+
+/* ---------- 이미지·백업 ---------- */
+let imageFor = "";
+function choose(id) { const i = $(id); i.value = ""; i.click(); }
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight), cv = document.createElement("canvas");
+    cv.width = cv.height = 240;
+    const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 240, 240);
+    // 세로로 긴 캡처는 얼굴이 있는 위쪽을 기준으로 자릅니다.
+    g.drawImage(img, (img.naturalWidth - side) / 2, 0, side, side, 0, 0, 240, 240);
+    return cv.toDataURL("image/jpeg", 0.82);
+  } finally { URL.revokeObjectURL(url); }
+}
+$("pickOne").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const name = imageFor;
+  try { user.images[name] = await shrink(f); if (!save("user", user)) delete user.images[name]; dlg.close(); drawPick(); drawTable(); }
+  catch (err) { alert("이 이미지는 열 수 없어요. PNG나 JPG로 다시 시도해 주세요."); }
+};
+$("pickMany").onchange = async e => {
+  if (!data) return;
+  const miss = []; let ok = 0;
+  for (const f of e.target.files) {
+    const base = f.name.normalize("NFC").replace(/\.[^.]+$/, "").replace(/\s/g, "");
+    const c = data.tabs[0].chars.find(x => x.name.replace(/\s/g, "") === base);
+    try { if (!c) throw 0; user.images[c.name] = await shrink(f); ok++; } catch (err) { miss.push(f.name); }
+  }
+  const saved = save("user", user); drawPick(); drawTable();
+  alert((saved ? ok + "장을 등록했어요." : "저장하지 못했어요.") + (miss.length ? "\n등록하지 못한 파일: " + miss.join(", ") : ""));
+};
+function backup() {
+  const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify({ app: "ijalki", game: GAME.id, user, picked })], { type: "application/json" })), download: "ijalki-nte-backup.json" });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$("pickBackup").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const b = JSON.parse(await f.text());
+    if (b.app !== "ijalki" || b.game !== GAME.id || !b.user) throw 0;
+    if (!confirm("지금 저장된 체크·메모·이미지를 백업 내용으로 바꿀까요?")) return;
+    const next = {};
+    for (const k of ["checks", "notes", "images"]) next[k] = Object.assign({}, b.user[k]);
+    for (const k in next.images) if (!/^data:image\//.test(next.images[k])) delete next.images[k];
+    if (save("user", next)) { user = next; picked = (b.picked || []).filter(x => typeof x === "string"); save("picked", picked); dlg.close(); drawAll(); }
+  } catch (err) { alert("이잘키 백업 파일이 아니거나 파일이 손상됐어요."); }
+};
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !dlg.open && data && Date.now() - data.at > 10 * 60000) refresh();
+});
+buildShell(); drawAll(); refresh();
+</script>
+</body>
+</html>
