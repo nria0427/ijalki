@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset=utf-8><meta name=robots content=noindex><title>시험</title><pre id=o style="white-space:pre-wrap;font:12px monospace"></pre><script>
+const o=document.getElementById("o"),say=t=>o.append(t+"\n");
+const S={sp:["1obl0Z1ZGjExV_qn73PW0KU8vTSyRXz6Ts9mKuCO-45Q","2007866856"],nte:["1zdtT4Qj5TkNs_Hga9unXHWKlUKSkoZ_mgM2XCM-BZ7o","0"]};
+async function zip(b){const v=new DataView(b),u=new Uint8Array(b);let e=b.byteLength-22;while(v.getUint32(e,true)!==0x06054b50)e--;let p=v.getUint32(e+16,true),n=v.getUint16(e+10,true),r={};
+ while(n--){const m=v.getUint16(p+10,true),c=v.getUint32(p+20,true),z=v.getUint32(p+24,true),a=v.getUint16(p+28,true),x=v.getUint16(p+30,true),k=v.getUint16(p+32,true),l=v.getUint32(p+42,true),name=new TextDecoder().decode(u.subarray(p+46,p+46+a));
+  r[name]={z,get:async()=>{const s=l+30+v.getUint16(l+26,true)+v.getUint16(l+28,true),d=u.slice(s,s+c);return m?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer():d.buffer}};p+=46+a+x+k}return r}
+(async()=>{for(const [k,[id,gid]] of Object.entries(S))for(const q of ["export?format=xlsx&gid="+gid,"export?format=xlsx","export?format=zip"]){
+ const t=performance.now();try{const r=await fetch(`https://docs.google.com/spreadsheets/d/${id}/${q}`,{credentials:"omit"});const b=await r.arrayBuffer();say(`## ${k} ${q} ${r.status} ${(b.byteLength/1e6).toFixed(2)}MB ${Math.round(performance.now()-t)}ms ${r.headers.get("content-type")}`);
+  const f=await zip(b),names=Object.keys(f);say(names.length+"개: "+names.filter(n=>!/media|resources/.test(n)).join(", "));const im=names.filter(n=>/\.(png|jpe?g|gif|webp)$/i.test(n));say("그림 "+im.length+" "+im.slice(0,4).map(n=>n+":"+f[n].z).join(" ")+" 합 "+(im.reduce((s,n)=>s+f[n].z,0)/1e6).toFixed(2)+"MB");
+  if(q.endsWith("xlsx")||q.includes("gid"))for(const n of names.filter(n=>/drawing\d+\.xml(\.rels)?$|richData|sheet1\.xml\.rels|workbook\.xml$/i.test(n)).slice(0,9)){const x=new TextDecoder().decode(await f[n].get());say("-- "+n+" "+x.length+": "+x.slice(0,900))}
+ }catch(e){say(`## ${k} ${q} 실패 ${e.message}`)}}say("끝")})()</script>
