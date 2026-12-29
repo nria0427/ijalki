@@ -133,7 +133,6 @@ details[open]>summary{margin-bottom:0}
 .ic::after{content:"";position:absolute;inset:-9px -4px}
 .ic svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .ic.go{background:#12833c;border-color:#12833c;color:#fff}
-.ic.wide{width:auto;padding:0 6px 0 3px;white-space:nowrap}
 .ic.has{border-color:var(--accent);color:var(--accent)}
 .ic:active{transform:scale(.93);filter:brightness(.82)}
 .memo textarea[hidden]{display:none}
@@ -142,8 +141,12 @@ details[open]>summary{margin-bottom:0}
 .info{padding:9px 16px}
 td.note{text-align:left;white-space:normal}
 .note>div:has(textarea:not([hidden])){width:min(calc(100vw - 116px),620px)}
-.note .plain{min-width:0}
-.note details[open]{flex-basis:100%}
+.note .plain,.note details{flex:1 1 0;min-width:0}
+.note>div:has(details[open]){align-items:flex-start}
+.note .tools{order:-1}
+.note textarea{order:1}
+.small .note>div{max-width:min(calc(125vw - 106px),640px)}
+.small .note>div:has(textarea:not([hidden])){width:min(calc(125vw - 116px),620px)}
 .note>div{position:sticky;left:104px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;box-sizing:border-box;width:max-content;max-width:min(calc(100vw - 106px),640px);padding:6px 10px;font-size:13px;line-height:1.45;white-space:pre-line;word-break:keep-all}
 .cell[aria-pressed=true]{background:var(--done);color:var(--done-ink)}
 .cell[aria-pressed=true]::before{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:4px;background:#12833c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.4 3.4L15 6.8' fill='none' stroke='white' stroke-width='2.6'/%3E%3C/svg%3E") center/100% no-repeat}
@@ -239,7 +242,7 @@ function useGame(g) {
   GAME = g; KEY = "ijalki:" + g.id + ":";
   user = Object.assign({ checks: {}, notes: {}, images: {}, none: {} }, load("user", {}));   // none: 미보유로 표시한 캐릭터
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
-  solo = load("solo", ""); undoOne.clear(); oldMany();
+  solo = load("solo", ""); oldMany();
   data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
   art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 배경색과, 구글이 비워 보내는 칸
   sheetId = load("sheetId", "") || g.sheetId;        // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
@@ -656,7 +659,7 @@ function ask(text, yes, run) {
 }
 /* 지금 게임의 체크를 모두 풉니다. */
 function resetChecks() {
-  ask("체크 " + Object.keys(user.checks).length + "개를 모두 풀까요?", "모두 풀기", () => { user.checks = {}; undoOne.clear(); save("user", user); drawTable(); drawClear(); });
+  ask("체크 " + Object.keys(user.checks).length + "개를 모두 풀까요?", "모두 풀기", () => { user.checks = {}; save("user", user); drawTable(); drawClear(); });
 }
 function drawClear() {
   const out = $("clear"), wipe = $("wipe"); if (!out || !wipe) return;
@@ -807,7 +810,7 @@ function drawTable() {
             const on = user.checks[id] !== v;
             if (on) user.checks[id] = v; else delete user.checks[id];
             if (note) note.remove();
-            e.currentTarget.setAttribute("aria-pressed", String(on)); undoOne.delete(name); save("user", user); showCount(); tool.draw(); markDone(); drawClear();
+            e.currentTarget.setAttribute("aria-pressed", String(on)); save("user", user); showCount(); tool.draw(); markDone(); drawClear();
           } }, el("span", {}, v, note)));
         }
         tr.append(td);
@@ -824,20 +827,14 @@ function drawTable() {
 const ICON = {
   all: '<path d="M2.5 12.5l4.2 4.2L15 8.4M10.8 15.6l1.1 1.1 9-9"/>',
   none: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>',
-  undo: '<path d="M8.5 5L4 9.5 8.5 14M4 9.5h10.5a5 5 0 0 1 0 10H9"/>',
   pen: '<path d="M4 20l1-4.2L16.4 4.4a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.2 19zM14.3 6.5l3.2 3.2"/>',
 };
-function iconButton(icon, label, cls, onclick, text) {
+function iconButton(icon, label, cls, onclick) {
   const b = el("button", { class: "ic " + cls, "aria-label": label, title: label, onclick });
-  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[icon] + "</svg>"; if (text) b.append(text);
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[icon] + "</svg>";
   return b;
 }
-/* 표 안의 체크 버튼. 하나도 없으면 모두 체크, 있으면 모두 해제이고, 누른 직후 5초 동안만 옆에 되돌리기가 나옵니다. */
-const undoOne = new Map(); let undoTimer = 0;
-function keepUndo(name, was) {
-  undoOne.clear(); undoOne.set(name, was); clearTimeout(undoTimer);
-  undoTimer = setTimeout(() => { undoOne.clear(); document.querySelectorAll("#pane .tool .wide").forEach(b => b.remove()); }, 5000);
-}
+/* 표 안의 체크 버튼. 하나도 없으면 모두 체크, 있으면 모두 해제입니다. */
 function checkTool(name, tab, c) {
   const box = el("span", { class: "tool" }), cells = [];
   c.rows.forEach((r, i) => r.forEach((v, j) => { if (v && !isInfo(keyOf(tab.heads[j]))) cells.push([checkId(name, tab, i, tab.heads[j]), v]); }));
@@ -847,10 +844,8 @@ function checkTool(name, tab, c) {
     const b = [...document.querySelectorAll("#pane tbody")].find(t => t.dataset.name === name); if (b && b.querySelector(".tool button")) b.querySelector(".tool button").focus({ preventScroll: true });
   };
   box.draw = () => {
-    const had = cells.some(([id]) => user.checks[id] !== undefined), kept = undoOne.get(name), now = () => cells.map(([id]) => [id, user.checks[id]]);
-    box.replaceChildren(...(cells.length ? [
-      had ? iconButton("none", name + " 체크 모두 해제", "", () => { keepUndo(name, now()); put(cells.map(([id]) => [id])); }) : iconButton("all", name + " 모두 체크", "go", () => { keepUndo(name, now()); put(cells); }),
-      kept ? iconButton("undo", name + " 체크 되돌리기", "wide", () => { undoOne.delete(name); put(kept); }, "되돌리기") : null].filter(Boolean) : []));
+    const had = cells.some(([id]) => user.checks[id] !== undefined);
+    box.replaceChildren(...(!cells.length ? [] : [had ? iconButton("none", name + " 체크 모두 해제", "", () => put(cells.map(([id]) => [id]))) : iconButton("all", name + " 모두 체크", "go", () => put(cells))]));
   };
   box.draw(); return box;
 }
@@ -930,7 +925,7 @@ function drawTabs() {
   if (state.tab >= tabs.length) state.tab = 0;
   const ref = refOf(); $("chooser").hidden = $("lack").hidden = !!ref; markDone(); $("refbar").hidden = !ref;
   $("app").classList.toggle("only", view.fold); $("app").classList.toggle("small", view.small);
-  $("tabs").replaceChildren(...tabs.map((t, i) => el("button", { role: "tab", "aria-selected": String(i === state.tab), onclick: () => { if (memoBusy()) document.activeElement.blur(); if (state.tab !== i) { $("pane").scrollTo(0, 0); undoOne.clear(); } state.tab = i; drawTabs(); drawTable(); if (refOf()) getRefPics(GAME, refOf()); } }, t.name)),
+  $("tabs").replaceChildren(...tabs.map((t, i) => el("button", { role: "tab", "aria-selected": String(i === state.tab), onclick: () => { if (memoBusy()) document.activeElement.blur(); if (state.tab !== i) { $("pane").scrollTo(0, 0); } state.tab = i; drawTabs(); drawTable(); if (refOf()) getRefPics(GAME, refOf()); } }, t.name)),
     el("button", { class: "fold", "aria-pressed": String(view.fold), onclick: () => { view.fold = !view.fold; saveView(); drawTabs(); } }, view.fold ? (ref ? "검색 보기" : "캐릭터 보기") : "시트만 보기"));
 }
 function saveView() { try { localStorage.setItem("ijalki:view", JSON.stringify(view)); } catch (e) {} }
