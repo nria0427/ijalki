@@ -30,6 +30,11 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .find{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-bottom:8px}
 .find.ref{grid-template-columns:1fr auto}
 .btn[aria-pressed=true]{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.reftable .long{display:block;border:0;background:none;color:inherit;text-align:left;padding:8px 12px;width:min(300px,68vw)}
+.long span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line}
+.long[aria-expanded=true] span{display:block}
+.long::after{content:"▼ 더 보기";display:block;font-size:12px;color:var(--accent);margin-top:2px}
+.long[aria-expanded=true]::after{content:"▲ 접기"}
 /* 구글이 그림을 내보내 주지 않은 표는 이름만 보여 줍니다. */
 .reftable .name{min-height:0;justify-content:center}
 .reftable .name strong:first-child{border-top:0}
@@ -407,7 +412,7 @@ const pictureOf = url => el("img", { alt: "", src: url, referrerpolicy: "no-refe
 function picture(own, letter, id) {
   const f = el("div", { class: "face", "aria-hidden": "true" });
   f.textContent = letter;
-  if (own) { f.replaceChildren(pictureOf(own)); return f; }
+  if (own) { const i = pictureOf(own); i.onload = () => f.replaceChildren(i); return f; }
   let s = shots.get(id);
   if (!s) {
     s = { url: "", faces: new Set() }; shots.set(id, s);
@@ -681,6 +686,16 @@ function folding(title, text, id) {
   } }, el("summary", {}, title), text);
 }
 const refOf = () => data && (data.refs || [])[state.tab - data.tabs.length];
+/* 긴 효과 글은 두 줄만 보이고, 누르면 펼쳐집니다. */
+const opened = new Set();
+function long(v, id) {
+  if (v.length < 45) return el("div", { class: "info" }, v);
+  const b = el("button", { class: "info long", "aria-expanded": String(opened.has(id)), onclick: () => {
+    if (opened.has(id)) opened.delete(id); else opened.add(id);
+    b.setAttribute("aria-expanded", String(opened.has(id)));
+  } }, el("span", {}, v.replace(/\n\s*\n/g, "\n")));
+  return b;
+}
 function drawRef(tab) {
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop, flat = t => t.replace(/\s+/g, " ").trim(), main = data.tabs[0], job = GAME.id + "|#" + tab.name;
   const uses = GAME.refs.find(r => r.name === tab.name).uses, q = (state.rq || "").trim().toLowerCase(), saved = load("pics#" + tab.name, {}), colors = saved.colors || {}, got = saved.got || [];
@@ -692,7 +707,7 @@ function drawRef(tab) {
   pane.replaceChildren(el("table", { class: "reftable" }, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.head), ...tab.heads.map(h => el("th", { scope: "col" }, h)))),
     ...list.map(({ i, by }) => {
       const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("div", { class: "name" }, got.includes(i.name) ? picture("", i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
-        ...i.vals.map(v => el("td", {}, el("div", { class: "info" }, v)))));
+        ...i.vals.map(v => el("td", {}, long(v, tab.name + "|" + i.name)))));
       b.style.setProperty("--bg", shade(colors[i.name] || ""));
       return b;
     })), foot);
@@ -714,7 +729,7 @@ function drawHome() {
   $("app").replaceChildren(el("div", { class: "games" }, el("div", { class: "top" }, el("h1", {}, "어떤 게임을 볼까요?"), el("button", { class: "btn", onclick: openSettings }, "설정")),
     el("div", { class: "cards" }, ...[...GAMES, WUWA].map(g => {
       const n = load("picked", [], "ijalki:" + g.id + ":").length;
-      const pic = picture("", g.icon, g.id + "|");
+      const pic = picture(g.cover || "", g.icon, g.id + "|");
       pic.style.background = shade(g.iconBg); if (!view.dark) pic.style.color = g.iconInk;
       return el("button", { class: "game", onclick: () => { if (g === WUWA) openWuwa(); else location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, g === WUWA && n ? "최근 본 캐릭터: " + load("picked", [], "ijalki:ww:")[0].replace("|", " · ") : n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
     })), el("p", { id: "artNote", class: "status art" }),
@@ -736,7 +751,7 @@ function drawAll() { drawStatus(); drawPick(); drawTable(); drawTabs(); }
 /* ---------- 명조 (아카라이브 위키) ---------- */
 /* 아카라이브는 다른 사이트가 문서를 읽는 것을 막아 두었습니다. 그래서 안드로이드 앱(1.2부터)이 위키를 직접 열고,
    아래 함수를 그 화면에 얹어 고른 캐릭터만 보여 줍니다. 이 함수는 위키 화면에서 실행되므로 바깥의 것을 쓰면 안 됩니다. */
-const WUWA = { id: "ww", name: "명조", icon: "명조", iconBg: "#c9b458", iconInk: "#111",
+const WUWA = { id: "ww", name: "명조", icon: "명조", cover: "wuwa.jpg", iconBg: "#c9b458", iconInk: "#111",
   url: "https://arca.live/w/wutheringwaves/%EC%9D%B4%EC%A0%95%EB%8F%84%EB%A9%B4%20%EC%9E%98%ED%82%A4%EC%9B%A0%EB%8B%A4%ED%91%9C" };
 function wikiView(opts) {
   if (window.__ijk) { window.__ijk(opts); return; }
