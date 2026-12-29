@@ -65,7 +65,8 @@ td.note{text-align:left;white-space:normal}
 .tabs .fold{margin-left:auto;font-weight:400}
 dialog{width:min(92vw,460px);max-height:88dvh;overflow:auto;border:1px solid var(--soft);border-radius:10px;padding:16px}
 dialog::backdrop{background:rgba(0,0,0,.45)}
-dialog h2{font-size:18px;margin:0 0 10px}
+dialog h2{font-size:18px;margin:0 0 10px;outline:0}
+.out{border-color:#b3261e;color:#b3261e}
 dialog h3{font-size:15px;margin:18px 0 4px}
 dialog p{margin:0 0 8px;font-size:14px;color:var(--dim)}
 dialog textarea,dialog .fld{width:100%;font-size:16px}
@@ -423,11 +424,11 @@ function openChar(name) {
     if (memo.value.trim()) user.notes[name] = memo.value; else delete user.notes[name];
     save("user", user); drawTable();
   };
-  dlg.replaceChildren(el("h2", {}, name + " 메모"), memo, el("div", { class: "acts" },
+  dlg.replaceChildren(el("h2", { tabindex: "-1", autofocus: "" }, name + " 메모"), memo, el("div", { class: "acts" },
     el("button", { class: "btn", onclick: () => dlg.close() }, "저장하고 닫기"),
+    el("button", { class: "btn out", onclick: () => { dlg.close(); if (picked.includes(name)) toggle(name); } }, "선택한 캐릭터에서 빼기"),
     el("button", { class: "btn", onclick: () => { imageFor = name; choose("pickOne"); } }, "이미지 직접 등록"),
-    user.images[name] ? el("button", { class: "btn", onclick: () => { delete user.images[name]; dlg.close(); drawPick(); } }, "등록한 이미지 지우기") : null,
-    el("button", { class: "btn", onclick: () => { dlg.close(); toggle(name); } }, "표에서 빼기")));
+    user.images[name] ? el("button", { class: "btn", onclick: () => { delete user.images[name]; dlg.close(); drawPick(); } }, "등록한 이미지 지우기") : null));
   dlg.showModal();
 }
 function openSettings() {
