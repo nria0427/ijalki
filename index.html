@@ -105,6 +105,21 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .game .face img{object-fit:cover}
 .game strong{display:block;padding:10px 12px 0;font-size:17px}
 .game small{display:block;padding:0 12px;color:var(--dim);font-size:13px}
+/* 캐릭터가 많은 게임: 목록을 위아래로 넘기고, 손잡이로 접고 펼칩니다. */
+.wrap{flex:0 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;background:var(--bar)}
+.wrap.slide{transition:height .2s ease-out}
+.wrap .bar{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;border:0;padding-bottom:0}
+.wrap .bar>*{flex:none}
+.wrap #chooser{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.wrap #chooser>*{flex:none}
+.wrap #chooser .pick{flex:0 1 auto;min-height:0;grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));grid-auto-columns:auto;grid-auto-rows:max-content;justify-content:stretch;align-content:start;overflow:hidden auto;overscroll-behavior:contain}
+.wrap~.pane{flex:1 0 130px;min-height:130px}
+.grip{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:30px;padding:6px 12px;border:0;border-bottom:1px solid var(--soft);border-radius:0;background:var(--bar);font-size:14px;font-weight:700;line-height:1.2;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.grip::before{content:"";width:46px;height:5px;border-radius:3px;background:var(--dim)}
+.grip span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grip span:empty{display:none}
+.only .grip{padding-top:max(6px,env(safe-area-inset-top))}
+@media (prefers-reduced-motion:reduce){.wrap.slide{transition:none}}
 .only .line .btn,.only .top,.only #chooser,.only #refbar,.only .status:not(.warn){display:none}
 .only .bar{padding:0;border:0}
 .small table{zoom:.8}
@@ -239,7 +254,7 @@ const GAMES = [{
   elementHead: "주,부옵", roleHead: "포지션", aboutHeads: ["포지션"], noteHeads: ["기타사항"],
   roles: ["가드", "디펜더", "뱅가드", "서포터", "스트라이커", "캐스터"], tints: {}
 }, {
-  id: "zzz", name: "젠레스 존 제로", title: "젠존제 이잘키", source: "ZZZ 세팅 시트", icon: "젠존제", iconBg: "#d8e34a", iconInk: "#111", site: true,
+  drawer: true, id: "zzz", name: "젠레스 존 제로", title: "젠존제 이잘키", source: "ZZZ 세팅 시트", icon: "젠존제", iconBg: "#d8e34a", iconInk: "#111", site: true,
   sheetId: "1C3ZpKCTQJXFwUBgZKZRdLOvGqDGlVijb",
   tabs: [{ gid: "2007866856", name: "세팅", lostHead: "" }, { name: "응애", lostHead: "" }, { name: "악귀", lostHead: "" }], startHead: "특성",
   subHeads: ["4", "5", "6"], subNames: { "4": "디스크 4번", "5": "디스크 5번", "6": "디스크 6번" },
@@ -247,7 +262,7 @@ const GAMES = [{
   elementHead: "특성", roleHead: "포지션", aboutHeads: ["특성", "진영"], noteHeads: ["기타"],
   roles: ["온필드", "오프필드", "딜러", "서포터"], tints: {}
 }, {
-  id: "hsr", name: "붕괴: 스타레일", title: "스타레일 이잘키", source: "붕스 세팅정리 시트", icon: "붕스", iconBg: "#b9a7e8", iconInk: "#111", site: true,
+  drawer: true, id: "hsr", name: "붕괴: 스타레일", title: "스타레일 이잘키", source: "붕스 세팅정리 시트", icon: "붕스", iconBg: "#b9a7e8", iconInk: "#111", site: true,
   sheetId: "1kRQjQrHsgIDqPdnyDCVXG59Ge8AaKm0dyJvj6Vp2AY4",
   tabs: [{ gid: "0", name: "세팅", lostHead: "" }, { name: "종결", lostHead: "" }], startHead: "운명의 길",
   subHeads: ["상의", "신발", "구체", "매듭"],
@@ -255,7 +270,7 @@ const GAMES = [{
   elementHead: "운명의 길", roleHead: "포지션", aboutHeads: ["운명의 길"], noteHeads: ["기타"],
   roles: ["딜러", "디버퍼", "서포터", "탱커", "힐러"], tints: {}
 }, {
-  id: "gi", name: "원신", title: "원신 이잘키", source: "원신 이정도면 잘키웠다표 시트", icon: "원신", iconBg: "#a9dce8", iconInk: "#111", site: true,
+  drawer: true, id: "gi", name: "원신", title: "원신 이잘키", source: "원신 이정도면 잘키웠다표 시트", icon: "원신", iconBg: "#a9dce8", iconInk: "#111", site: true,
   sheetId: "1sjVkeR8s41wW0oTtBHC1at9riOxWqyXPcbJscYI8fdE",
   tabs: [{ gid: "1394698652", name: "이정도면잘키웠다", lostHead: "" }], startHead: "스킬",
   subHeads: ["시계", "성배", "뚝"],
@@ -820,10 +835,43 @@ function oldMany() {
   if (view.one && picked.length) { solo = picked[picked.length - 1]; save("solo", solo); }
   picked = many; save("picked", picked); save("many", []);
 }
+/* 캐릭터가 많은 게임에서 목록을 접은 상태인지. 고른 캐릭터가 없으면 늘 펼칩니다. */
+let shut = false;
+const folded = () => GAME.drawer ? shut : view.fold;
+function nameGrip() {
+  const grip = $("grip"); if (!grip) return;
+  const now = shown(); grip.firstChild.textContent = !shut ? "" : !now.length ? "캐릭터 고르기" : now[0] + (now.length > 1 ? " 외 " + (now.length - 1) + "명" : "");
+  grip.setAttribute("aria-expanded", String(!shut)); grip.setAttribute("aria-label", shut ? "캐릭터 목록 펼치기" : "캐릭터 목록 접기");
+}
+/* 손잡이를 밀거나 눌러서 위쪽 목록을 접고 펼칩니다. */
+function drawer(bar) {
+  const wrap = el("div", { class: "wrap" }, bar), grip = el("button", { id: "grip", class: "grip" }, el("span", {})), app = $("app");
+  let drag = null, slid = false, timer = 0;
+  const full = () => { const h = wrap.style.height; wrap.style.height = ""; const n = wrap.offsetHeight; wrap.style.height = h; return n; };
+  const settle = to => {
+    const from = wrap.offsetHeight; if (document.activeElement && bar.contains(document.activeElement)) document.activeElement.blur();
+    shut = to; save("shut", shut); app.classList.remove("only"); nameGrip();
+    const goal = to ? 0 : full(); wrap.style.height = from + "px"; wrap.offsetHeight; wrap.classList.add("slide"); wrap.style.height = goal + "px";
+    clearTimeout(timer); timer = setTimeout(() => { wrap.classList.remove("slide"); wrap.style.height = ""; if (wrap.isConnected) app.classList.toggle("only", folded()); showWhere(); }, 220);
+  };
+  grip.addEventListener("pointerdown", e => { if (e.button) return; slid = false; clearTimeout(timer); wrap.classList.remove("slide"); drag = { y: e.clientY, last: e.clientY, h: wrap.offsetHeight, dir: 0 }; try { grip.setPointerCapture(e.pointerId); } catch (x) {} });
+  grip.addEventListener("pointermove", e => {
+    if (!drag) return; const d = e.clientY - drag.y; if (!slid && Math.abs(d) < 6) return;
+    if (!slid) { slid = true; app.classList.remove("only"); drag.full = full(); }
+    if (e.clientY !== drag.last) drag.dir = e.clientY - drag.last; drag.last = e.clientY;
+    wrap.style.height = Math.max(0, Math.min(drag.full, drag.h + d)) + "px";
+  });
+  const drop = () => { if (!drag) return; const d = drag; drag = null; if (slid) settle(d.dir ? d.dir < 0 : shut); };
+  grip.addEventListener("pointerup", drop); grip.addEventListener("pointercancel", drop);
+  grip.addEventListener("click", () => { if (slid) { slid = false; return; } settle(!shut); });
+  // 목록이 펼쳐져 있을 때 표를 누르면 접기만 합니다. 실수로 체크되지 않게 합니다.
+  const tap = e => { if (shut || !e.detail || !shown().length || !e.target.closest("table")) return; e.preventDefault(); e.stopPropagation(); settle(true); };
+  return [wrap, grip, tap];
+}
 function buildShell() {
+  shut = !!GAME.drawer && !!load("shut", false) && shown().length > 0;
   const opt = (label, key, id) => el("select", { class: "fld", id, "aria-label": label === "속성" ? GAME.elementHead : label, onchange: e => { state[key] = e.target.value; drawPick(); } });
-  $("app").replaceChildren(
-    el("div", { class: "bar" },
+  const bar = el("div", { class: "bar" },
       el("div", { class: "top" }, el("button", { class: "btn home", "aria-label": "첫 화면으로", onclick: goHome }, "←"), el("h1", {}, GAME.title),
         el("button", { class: "btn", "aria-label": "새로고침", onclick: e => newest(e.currentTarget) }, "↻"), el("button", { class: "btn", onclick: openSettings }, "설정")),
       el("div", { class: "line" }, el("p", { id: "status", class: "status", role: "status" }), el("button", { id: "lack", class: "btn", onclick: () => { state.marking = !state.marking; drawLack(); drawPick(); } }, "미보유 고르기"), el("button", { id: "lack0", class: "btn", onclick: () => { if (state.marking) { clearLack(); return; } hideNone = !hideNone; save("hide", hideNone); drawPick(); } }, "미보유 숨기기")),
@@ -836,8 +884,11 @@ function buildShell() {
         el("div", { id: "pick", class: "pick", role: "group", "aria-label": "캐릭터 고르기" })),
       el("div", { id: "refbar", class: "find ref", hidden: true },
         el("input", { class: "fld", type: "search", placeholder: "이름·효과 검색", "aria-label": "이름이나 효과 검색", oninput: e => { state.rq = e.target.value; drawTable(); } }),
-        el("button", { id: "mine", class: "btn", "aria-pressed": "false", onclick: () => { state.mine = !state.mine; drawTable(); } }, "고른 캐릭터 것만"))),
-    el("div", { id: "pane", class: "pane", onscroll: showWhere }), el("div", { class: "where", "aria-hidden": "true" }, el("span", { id: "where", hidden: true })),
+        el("button", { id: "mine", class: "btn", "aria-pressed": "false", onclick: () => { state.mine = !state.mine; drawTable(); } }, "고른 캐릭터 것만")));
+  const pane = el("div", { id: "pane", class: "pane", onscroll: showWhere }), [wrap, grip, tap] = GAME.drawer ? drawer(bar) : [bar];
+  if (tap) pane.addEventListener("click", tap, true);
+  $("app").classList.toggle("only", folded());
+  $("app").replaceChildren(wrap, ...(grip ? [grip] : []), pane, el("div", { class: "where", "aria-hidden": "true" }, el("span", { id: "where", hidden: true })),
     el("div", { id: "tabs", class: "tabs", role: "tablist", "aria-label": "시트 탭" }));
 }
 function drawStatus() {
@@ -855,7 +906,7 @@ function drawStatus() {
 }
 function drawPick() {
   if (!data) return;
-  const t = data.tabs[0], q = state.q.trim().toLowerCase(), box = $("pick"), x = box.scrollLeft;
+  const t = data.tabs[0], q = state.q.trim().toLowerCase(), box = $("pick"), x = box.scrollLeft, y = box.scrollTop;
   const fill = (id, label, list, cur) => $(id).replaceChildren(...[["", label], ...list.map(v => [v, v])].map(([v, l]) => el("option", { value: v, selected: v === cur }, l)));
   fill("role", "포지션", GAME.roles, state.role);
   fill("elem", GAME.elementHead === "적합속성" ? "속성" : GAME.elementHead, [...new Set(t.chars.map(c => valueOf(t, c, GAME.elementHead)).filter(Boolean))], state.el);
@@ -868,7 +919,7 @@ function drawPick() {
     return b;
   }));
   if (!list.length) box.append(el("span", {}, "없음"));
-  box.scrollLeft = x; markDone();
+  box.scrollLeft = x; box.scrollTop = y; markDone();
   drawClear();
 }
 /* 지금 몇 번째를 보고 있는지와 전체 수(2/5). 맨 위에서는 화면 위쪽, 맨 아래에서는 화면 아래쪽을 기준으로 삼아 번호를 건너뛰지 않습니다. */
@@ -885,7 +936,7 @@ window.addEventListener("resize", showWhere);
 document.addEventListener("toggle", showWhere, true);
 function drawTable() {
   if (memoBusy()) { tableLate = true; return; }   // 메모를 적는 중에는 자판이 닫히지 않게 나중에 그립니다.
-  tableLate = false; requestAnimationFrame(showWhere); markDone();
+  tableLate = false; requestAnimationFrame(showWhere); markDone(); nameGrip();
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop;
   if (!data) { pane.replaceChildren(el("p", { class: "empty" }, state.loading ? "" : "아직 불러온 내용이 없어요. 위쪽 ↻ 버튼을 눌러 주세요.")); return; }
   if (refOf()) { drawRef(refOf()); return; }
@@ -1056,9 +1107,9 @@ function drawTabs() {
   const tabs = [...data.tabs, ...(data.refs || [])];
   if (state.tab >= tabs.length) state.tab = 0;
   const ref = refOf(); $("chooser").hidden = $("lack").hidden = !!ref; markDone(); $("refbar").hidden = !ref;
-  $("app").classList.toggle("only", view.fold); $("app").classList.toggle("small", view.small);
+  $("app").classList.toggle("only", folded()); $("app").classList.toggle("small", view.small);
   $("tabs").replaceChildren(...tabs.map((t, i) => el("button", { role: "tab", "aria-selected": String(i === state.tab), onclick: () => { if (memoBusy()) document.activeElement.blur(); if (state.tab !== i) { $("pane").scrollTo(0, 0); } state.tab = i; drawTabs(); drawTable(); if (refOf()) getRefPics(GAME, refOf()); } }, t.name)),
-    el("button", { class: "fold", "aria-pressed": String(view.fold), onclick: () => { view.fold = !view.fold; saveView(); drawTabs(); } }, view.fold ? (ref ? "검색 보기" : "캐릭터 보기") : "시트만 보기"));
+    GAME.drawer ? "" : el("button", { class: "fold", "aria-pressed": String(view.fold), onclick: () => { view.fold = !view.fold; saveView(); drawTabs(); } }, view.fold ? (ref ? "검색 보기" : "캐릭터 보기") : "시트만 보기"));
 }
 function saveView() { try { localStorage.setItem("ijalki:view", JSON.stringify(view)); } catch (e) {} }
 function drawHome() {
