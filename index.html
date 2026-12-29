@@ -982,7 +982,7 @@ const WUWA = { id: "ww", name: "명조", icon: "명조", cover: "wuwa.jpg", icon
   url: "https://arca.live/w/wutheringwaves/%EC%9D%B4%EC%A0%95%EB%8F%84%EB%A9%B4%20%EC%9E%98%ED%82%A4%EC%9B%A0%EB%8B%A4%ED%91%9C" };
 function wikiView(opts) {
   // 앱은 명조 화면을 숨겨 두었다가 다시 씁니다. 화면을 고쳤거나 연 지 10분이 지났으면 위키를 새로 엽니다.
-  if (window.__ijk) { if (window.__ijkV === opts.v && Date.now() - window.__ijkAt < 6e5) window.__ijk(opts); else { cover(); location.reload(); } return; }
+  if (window.__ijk) { if (window.__ijkV === opts.v && Date.now() - window.__ijkAt < 6e5) window.__ijk(opts); else { window.__ijkReady = 0; cover(); location.reload(); } return; }
   window.__ijkOpts = opts; window.__ijkV = opts.v; window.__ijkAt = Date.now();
   if (window.__ijkWait || !decodeURIComponent(location.pathname).includes("잘키웠다표")) return;
   window.__ijkWait = true; cover();
@@ -1001,7 +1001,8 @@ function wikiView(opts) {
     d.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;font:16px sans-serif;" + (opts.dark ? "background:#1b2024;color:#a5afb7" : "background:#f3f5f6;color:#555f66");
     document.documentElement.append(d);
   }
-  function uncover() { if (window.__ijkCover) { window.__ijkCover.remove(); window.__ijkCover = null; } }
+  // __ijkReady는 앱(1.3부터)이 가려 둔 위키 화면을 보여 줘도 된다는 신호입니다.
+  function uncover() { window.__ijkReady = 1; if (window.__ijkCover) { window.__ijkCover.remove(); window.__ijkCover = null; } }
   const clean = t => (t || "").replace(/\s+/g, " ").trim();
   const make = (tag, cls, text, on) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (on) e.addEventListener("click", on); return e; };
   function build() {
