@@ -28,79 +28,105 @@ jobs:
           mkdir -p site
           cp index.html site/
           python3 - <<'PY'
-          import json, os, re, sys, urllib.request
+          import json, os, re, urllib.request
           from html.parser import HTMLParser
 
-          URL = os.environ.get("SHEET_HTML") or (
-              "https://docs.google.com/spreadsheets/d/"
-              "1zdtT4Qj5TkNs_Hga9unXHWKlUKSkoZ_mgM2XCM-BZ7o/htmlview/sheet?headers=true&gid=0")
+          SHEETS = {"nte": ("1zdtT4Qj5TkNs_Hga9unXHWKlUKSkoZ_mgM2XCM-BZ7o", "0"),
+                    "sp": ("1obl0Z1ZGjExV_qn73PW0KU8vTSyRXz6Ts9mKuCO-45Q", "2007866856")}
+          SITE = "https://nria0427.github.io/ijalki/images.json"
 
-          class Rows(HTMLParser):
-              """줄마다 첫 칸의 글자, 그림 주소, 세로로 합쳐진 줄 수를 모은다."""
+          class Table(HTMLParser):
+              """표를 칸 단위로 읽는다. 합쳐진 칸은 첫 칸에만 내용을 둔다."""
               def __init__(self):
                   super().__init__()
-                  self.rows, self.cell = [], -1
+                  self.rows, self.busy, self.cur, self.loose, self.c = [], {}, None, [], 0
               def handle_starttag(self, tag, attrs):
                   a = dict(attrs)
                   if tag == "tr":
-                      self.rows.append({"text": "", "img": "", "span": 1, "cls": ""}); self.cell = -1
+                      self.rows.append({}); self.c = 0; self.cur = None
                   elif tag == "td" and self.rows:
-                      self.cell += 1
-                      if self.cell == 0:
-                          self.rows[-1]["span"] = int(a.get("rowspan") or 1)
-                          self.rows[-1]["cls"] = a.get("class") or ""
-                  elif tag == "img" and self.rows and self.cell == 0:
-                      self.rows[-1]["img"] = a.get("src") or ""
+                      if "freezebar" in (a.get("class") or ""):
+                          self.cur = None; return
+                      r = len(self.rows) - 1
+                      while self.busy.get((r, self.c)): self.c += 1
+                      rs, cs = int(a.get("rowspan") or 1), int(a.get("colspan") or 1)
+                      for x in range(rs):
+                          for z in range(cs): self.busy[(r + x, self.c + z)] = True
+                      self.cur = self.rows[r][self.c] = {"text": "", "img": "", "span": rs, "cls": a.get("class") or ""}
+                      self.c += cs
+                  elif tag == "br" and self.cur:
+                      self.cur["text"] += "\n"
+                  elif tag == "img":
+                      src = a.get("src") or ""
+                      if not src.startswith("https://"): return
+                      if self.cur is None: self.loose.append(src)
+                      elif not self.cur["img"]: self.cur["img"] = src
+              def handle_endtag(self, tag):
+                  if tag in ("td", "table"): self.cur = None
               def handle_data(self, data):
-                  if self.rows and self.cell == 0:
-                      self.rows[-1]["text"] += data
+                  if self.cur: self.cur["text"] += data
+
+          def size(u, n): return re.sub(r"=w\d+-h\d+$", "=s%d" % n, u)
+          def clean(t): return " ".join(t.split())
 
           def collect(html):
-              p = Rows(); p.feed(html)
-              found, colors = {}, {}
+              t = Table(); t.feed(html); rows = t.rows
               # 시트 배경색은 .s12{background-color:#...} 같은 모양 설정에 들어 있다.
               bg = {}
               for cls, css in re.findall(r"\.(s\d+)\s*\{([^}]*)\}", html):
                   m = re.search(r"background-color:\s*(#[0-9a-fA-F]{3,8}|rgb\([\d, ]+\))", css)
-                  if m:
-                      bg[cls] = m.group(1)
-              start = next((i for i, r in enumerate(p.rows) if " ".join(r["text"].split()).startswith("캐릭")), -1)
-              first = next((r for r in p.rows[start + 1:] if r["img"] or r["text"].strip()), None)
-              name_above = bool(first and not first["img"])   # 이름이 그림 위에 있는 표
-              for i, r in enumerate(p.rows):
-                  if i <= start or not r["img"].startswith("https://"):
-                      continue
-                  # 캐릭터 이름은 그림 칸 바로 아래(또는 바로 위)에 있다.
-                  if name_above:
-                      near = p.rows[max(start + 1, i - 3):i][::-1]
-                  else:
-                      near = p.rows[i + r["span"]: i + r["span"] + 3]
-                  name = ""
-                  for b in near:
-                      if b["img"]:
-                          break
-                      name = " ".join(b["text"].split())
+                  if m: bg[cls] = m.group(1)
+              first = lambda i: rows[i].get(0) or {"text": "", "img": "", "span": 1, "cls": ""}
+              n = len(rows)
+              start = next((i for i in range(n) if clean(first(i)["text"]).startswith("캐릭")), -1)
+              top = next((first(i) for i in range(start + 1, n) if first(i)["img"] or clean(first(i)["text"])), None)
+              name_above = bool(top and not top["img"])   # 이름이 그림 위에 있는 표
+              images, colors, at = {}, {}, {}
+              for i in range(start + 1, n):
+                  c = first(i)
+                  if not c["img"]: continue
+                  near = range(i - 1, max(start, i - 4), -1) if name_above else range(i + c["span"], min(n, i + c["span"] + 3))
+                  for k in near:
+                      if first(k)["img"]: break
+                      name = clean(first(k)["text"])
                       if name:
+                          images[name] = size(c["img"], 240); at[name] = (i, k)
+                          color = next((bg[x] for x in c["cls"].split() if x in bg), "")
+                          if color: colors[name] = color
                           break
-                  if name:
-                      found[name] = re.sub(r"=w\d+-h\d+$", "=s240", r["img"])
-                      color = next((bg[c] for c in r["cls"].split() if c in bg), "")
-                      if color:
-                          colors[name] = color
-              return found, colors
+              cover = next((first(i)["img"] for i in range(max(start, 0)) if first(i)["img"]), "") or (t.loose[0] if t.loose else "")
+              # 글자와 숫자가 섞인 열에서 적은 쪽: 구글의 데이터 연결에서는 빈칸으로 온다.
+              fills, heads = {}, {}
+              if start >= 0:
+                  for i in (start, start + 1):
+                      for j, c in rows[i].items():
+                          h = c["text"].strip().split("\n")[0].strip()
+                          if j and h: heads[j] = h
+                  for j, h in heads.items():
+                      col = {name: rows[a].get(j, {}).get("text", "").strip() for name, (a, b) in at.items()}
+                      num = {k for k, v in col.items() if re.fullmatch(r"-?[\d,]*\.?\d+", v)}
+                      txt = {k for k, v in col.items() if v} - num
+                      for k in (num if len(num) <= len(txt) else txt):
+                          if txt and num: fills.setdefault(k, {})[h] = col[k]
+              return {"images": images, "colors": colors, "cover": size(cover, 320), "fills": fills}
 
-          images, colors = {}, {}
-          try:
-              req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0"})
-              with urllib.request.urlopen(req, timeout=60) as res:
-                  images, colors = collect(res.read().decode("utf-8"))
-          except Exception as e:
-              print("시트를 읽지 못했습니다:", e)
-          print("그림 주소", len(images), "개, 배경색", len(colors), "개:", ", ".join(images))
-          if not images and os.environ.get("GITHUB_EVENT_NAME") == "schedule":
-              sys.exit("그림 주소를 찾지 못해 기존 앱을 그대로 둡니다.")
+          def get(url):
+              with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+                  return r.read().decode("utf-8")
+
+          try: before = json.loads(get(os.environ.get("BEFORE") or SITE)).get("games", {})
+          except Exception: before = {}
+          games = {}
+          for key, (sheet, gid) in SHEETS.items():
+              got = {"images": {}}
+              try: got = collect(get(os.environ.get("SHEET_HTML") or f"https://docs.google.com/spreadsheets/d/{sheet}/htmlview/sheet?headers=true&gid={gid}"))
+              except Exception as e: print(key, "시트를 읽지 못했습니다:", e)
+              if not got["images"] and key in before:
+                  got = before[key]; print(key, "이전에 모은 그림 주소를 그대로 씁니다.")
+              games[key] = got
+              print(key, "| 그림", len(got["images"]), "| 배경색", len(got.get("colors", {})), "| 표지", "있음" if got.get("cover") else "없음", "| 채운 칸", got.get("fills", {}), "|", ", ".join(got["images"]))
           with open("site/images.json", "w", encoding="utf-8") as f:
-              json.dump({"images": images, "colors": colors}, f, ensure_ascii=False)
+              json.dump({"games": games}, f, ensure_ascii=False)
           PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
