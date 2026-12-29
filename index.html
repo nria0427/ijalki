@@ -560,7 +560,24 @@ async function pdfPics(g, id, ref, names) {
     objs[m[1]] = o;
   }
   for (const o of Object.values(objs)) { const l = /\/Length (\d+) 0 R/.exec(o.dict); if (o.at && l && objs[l[1]]) o.len = parseInt(objs[l[1]].dict, 10) || o.len; }
-  const raw = o => buf.slice(o.at, o.at + o.len), flate = async o => new Uint8Array(await new Response(new Blob([raw(o)]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const raw = o => buf.slice(o.at, o.at + o.len), flate = async o => {
+    // 압축 끝에 군더더기가 붙은 파일도 있어, 풀린 데까지만 씁니다.
+    const parts = [], rd = new Blob([raw(o)]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+    try { for (let x; !(x = await rd.read()).done;) parts.push(x.value); } catch (e) { if (!parts.length) throw new Error("압축을 못 풂"); }
+    let b = new Uint8Array(await new Blob(parts).arrayBuffer());
+    const pred = /\/Predictor (\d+)/.exec(o.dict); if (!pred || +pred[1] < 10) return b;
+    const n = k => +(new RegExp("/" + k + " (\\d+)").exec(o.dict) || [0, 0])[1], bpp = n("Colors") || 1, w = (n("Columns") || 1) * bpp, h = Math.floor(b.length / (w + 1)), out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0, t = b[y * (w + 1)]; x < w; x++) {
+      const v = b[y * (w + 1) + 1 + x], l = x >= bpp ? out[y * w + x - bpp] : 0, u = y ? out[(y - 1) * w + x] : 0, c = y && x >= bpp ? out[(y - 1) * w + x - bpp] : 0, q = l + u - c, pa = Math.abs(q - l), pb = Math.abs(q - u), pc = Math.abs(q - c);
+      out[y * w + x] = v + (t === 1 ? l : t === 2 ? u : t === 3 ? (l + u) >> 1 : t === 4 ? (pa <= pb && pa <= pc ? l : pb <= pc ? u : c) : 0);
+    }
+    return out;
+  };
+  // 여러 항목을 한 덩어리로 압축해 둔 것(ObjStm)도 풀어 놓습니다.
+  for (const o of Object.values(objs).filter(o => o.at && /\/Type\s*\/ObjStm\b/.test(o.dict))) {
+    const t = new TextDecoder("latin1").decode(await flate(o)), first = +/\/First (\d+)/.exec(o.dict)[1], h = t.slice(0, first).trim().split(/\s+/).map(Number);
+    for (let i = 0; i + 1 < h.length; i += 2) if (!objs[h[i]]) objs[h[i]] = { dict: t.slice(first + h[i + 1], i + 3 < h.length ? first + h[i + 3] : undefined) };
+  }
   // 사전에서 항목 하나를 꺼냅니다. 다른 곳을 가리키면 따라갑니다.
   const part = (dict, key) => {
     const k = new RegExp("/" + key + "\\s*(?=[<\\[\\d/])").exec(dict); if (!k) return "";
@@ -570,12 +587,12 @@ async function pdfPics(g, id, ref, names) {
   };
   const refs = t => [...t.matchAll(/(\d+) 0 R/g)].map(x => x[1]), pages = [];
   const walk = (n, res) => { const o = objs[n]; if (!o) return; const own = part(o.dict, "Resources") || res; if (/\/Type\s*\/Pages\b/.test(o.dict)) refs(part(o.dict, "Kids")).forEach(k => walk(k, own)); else pages.push({ o, res: own }); };
-  const cat = Object.values(objs).find(o => /\/Type\s*\/Catalog\b/.test(o.dict)); if (!cat) throw new Error("PDF 모양이 다름");
+  const cat = Object.values(objs).find(o => /\/Type\s*\/Catalog\b/.test(o.dict)); if (!cat) throw new Error("PDF 모양이 다름 " + s.slice(0, 8) + " " + Object.keys(objs).length);
   walk(/\/Pages (\d+) 0 R/.exec(cat.dict)[1], "");
   const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
   const draws = [];
   const run = async (o, res, base, page, deep) => {
-    const xo = {}; for (const x of part(res, "XObject").matchAll(/\/([^\s/<>\[\]]+) (\d+) 0 R/g)) xo[x[1]] = x[2];
+    const xo = {}; for (const x of part(res, "XObject").matchAll(/\/([^\s/<>\[\]]+)\s+(\d+) 0 R/g)) xo[x[1]] = x[2];
     const text = new TextDecoder("latin1").decode(/FlateDecode/.test(o.dict) ? await flate(o) : raw(o)), stack = []; let ctm = base;
     for (const x of text.matchAll(/(?:^|\s)(?:(q)|(Q)|((?:[-+.\d]+\s+){6})cm|\/(\S+)\s+Do)(?=\s|$)/g)) {
       if (x[1]) stack.push(ctm); else if (x[2]) ctm = stack.pop() || base; else if (x[3]) ctm = mul(x[3].trim().split(/\s+/).map(Number), ctm);
@@ -590,7 +607,7 @@ async function pdfPics(g, id, ref, names) {
   const pixels = async o => {   // 흑백이나 색 값을 RGBA로
     const w = num(o.dict, "Width"), h = num(o.dict, "Height"), cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d");
     if (/DCTDecode/.test(o.dict)) { const u = URL.createObjectURL(new Blob([raw(o)], { type: "image/jpeg" })), i = new Image(); i.src = u; await i.decode(); c.drawImage(i, 0, 0, w, h); URL.revokeObjectURL(u); return { cv, c, w, h }; }
-    const b = await flate(o), n = b.length / (w * h) | 0, d = c.createImageData(w, h); if (n !== 1 && n !== 3) throw new Error("모르는 그림 형식");
+    const b = await flate(o), n = b.length / (w * h) | 0, d = c.createImageData(w, h); if (n !== 1 && n !== 3) throw new Error("모르는 그림 형식 " + o.dict.slice(0, 160).replace(/\s+/g, " "));
     for (let i = 0; i < w * h; i++) { d.data[i * 4] = b[i * n]; d.data[i * 4 + 1] = b[i * n + (n > 1 ? 1 : 0)]; d.data[i * 4 + 2] = b[i * n + (n > 1 ? 2 : 0)]; d.data[i * 4 + 3] = 255; }
     c.putImageData(d, 0, 0); return { cv, c, w, h };
   };
