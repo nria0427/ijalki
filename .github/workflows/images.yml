@@ -123,13 +123,20 @@ jobs:
                       for j, c in rows[i].items() if i < n else ():
                           h = clean(c["text"]) if full else c["text"].strip().split("\n")[0].strip()
                           if j and h: heads[j] = h
+                  if full and first(start)["span"] > 1:   # 두세 줄로 나뉜 제목 합치기 (앱의 joinHeads와 같은 규칙)
+                      span = first(start)["span"]; tops = {j: clean(c["text"]) for j, c in rows[start].items()}; subs = {j: clean(c["text"]) for j, c in rows[start + span - 1].items() if clean(c["text"])}; group = ""
+                      for j in range(max(list(tops) + list(subs)) + 1):
+                          group = tops.get(j) or group; s = subs.get(j, "")
+                          if j and s:
+                              if len(tops.get(j, "")) == 1 and len(s) == 1: heads[j] = "".join(clean(rows[i].get(j, {}).get("text", "")) for i in range(start, start + span))
+                              elif list(subs.values()).count(s) > 1: heads[j] = group + " " + s
                   for j, h in heads.items():
                       col = {name: rows[a].get(j, {}).get("text", "").strip() for name, (a, b) in at.items()}
                       num = {k for k, v in col.items() if re.fullmatch(r"-?[\d,]*\.?\d+", v)}
                       txt = {k for k, v in col.items() if v} - num
                       for k in (num if len(num) <= len(txt) else txt):
                           if txt and num: fills.setdefault(k, {})[h] = col[k]
-              if full:
+              if full and os.environ.get("CHECK"):
                   num = lambda v: bool(re.fullmatch(r"-?[\d,]*\.?\d+%?", v))
                   for j, h in heads.items():
                       col = [(i, rows[i].get(j, {}).get("text", "").strip()) for i in range(start + max(1, first(start)["span"]), n)]
@@ -142,11 +149,11 @@ jobs:
                   return r.read()
           def get(url): return read(url).decode("utf-8")
 
-          def picture(url):
+          def picture(url, most=1_000_000):
               """그림을 받아 사이트에 두고 그 자리를 돌려준다. 이름은 내용으로 정해, 그림이 바뀌면 주소도 바뀐다."""
               b = read(url)
               kind = "png" if b[:4] == b"\x89PNG" else "jpg" if b[:2] == b"\xff\xd8" else "webp" if b[8:12] == b"WEBP" else "gif" if b[:3] == b"GIF" else ""
-              if not kind or len(b) > 1_000_000: raise ValueError("그림이 아님")
+              if not kind or len(b) > most: raise ValueError("그림이 아님")
               path = "pic/" + hashlib.sha1(b).hexdigest()[:16] + "." + kind
               os.makedirs("site/pic", exist_ok=True)
               with open("site/" + path, "wb") as f: f.write(b)
@@ -181,14 +188,19 @@ jobs:
               if key in COPY and got["images"]:
                   old, urls = before.get(key, {}), got.pop("images")
                   def fetch(x):
-                      try: return x[0], picture(x[1]), True
+                      try: return x[0], picture(x[1], 1_000_000 if x[0] else 4_000_000), True
                       except Exception as e:
+                          print("  ", key, x[0] or "표지", "그림을 받지 못했습니다:", e)
                           p = old.get("cover", "") if x[0] is None else old.get("pics", {}).get(x[0], "")   # 이번에 못 받은 것은 사이트에 있던 것
                           try: return x[0], picture(SITE.rsplit("/", 1)[0] + "/" + p) if re.fullmatch(r"pic/\w+\.\w+", p) else "", False
                           except Exception: return x[0], "", False
                   with ThreadPoolExecutor(8) as pool: done = list(pool.map(fetch, [(n, size(u, 160)) for n, u in urls.items()] + ([(None, got["cover"])] if got["cover"] else [])))
                   got["pics"] = {n: p for n, p, ok in done if n is not None and p}; got["cover"] = next((p for n, p, ok in done if n is None), "")
-                  print(key, "| 그림", len(got["pics"]), "/", len(urls), "| 이번에 못 받음", sum(not ok for n, p, ok in done), "| 표지", got["cover"] or "없음", "| 배경색", len(got["colors"]), "| 제목", got["heads"], "| 채운 칸", got["fills"], "|", ", ".join(urls))
+                  try:
+                      view = get(f"https://docs.google.com/spreadsheets/d/{sheet}/htmlview")
+                      got["gids"] = {json.loads('"' + n.replace("\\x", "\\u00") + '"'): g for n, g in re.findall(r'name:\s*"((?:[^"\\]|\\.)*)"[^{}]*?gid(?::\s*"|=|\\x3d)(\d+)', view)}
+                  except Exception as e: got["gids"] = old.get("gids", {}); print(key, "탭 번호를 읽지 못했습니다:", e)
+                  print(key, "| 탭", got["gids"], "| 그림", len(got["pics"]), "/", len(urls), "| 이번에 못 받음", sum(not ok for n, p, ok in done), "| 표지", got["cover"] or "없음", "| 배경색", len(got["colors"]), "| 제목", got["heads"]); got["fills"] = {}
                   games[key] = got; continue
               if key in COPY:
                   if key in before:   # 시트를 못 읽었으면 사이트에 있던 그림을 다시 옮겨 둔다.

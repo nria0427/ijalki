@@ -315,14 +315,49 @@ function fetchTab(tab, id) {
     document.head.appendChild(s);
   });
 }
+/* 위의 연결은 숫자와 글자가 섞인 열에서 적은 쪽을 비워 보냅니다. 새 게임은 보이는 그대로 오는 CSV로 읽고, 안 되면 위의 연결을 씁니다. */
+async function readTab(tab, id) {
+  const gid = tab.gid || (art.gids || {})[tab.name];
+  if (GAME.site && id === GAME.sheetId && gid) try {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+    const r = await fetch("https://docs.google.com/spreadsheets/d/" + id + "/export?format=csv&gid=" + gid, { credentials: "omit", cache: "no-store", signal: stop.signal }).finally(() => clearTimeout(timer));
+    const rows = r.ok ? csv(await r.text()) : [];
+    if (rows.some(x => x.some(v => GAME.nameHeads.includes(v)))) return rows;
+  } catch (e) { /* 아래 방법으로 다시 읽습니다. */ }
+  return fetchTab(tab, id);
+}
+function csv(text) {
+  const rows = [[]]; let v = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c !== '"') v += c; else if (text[i + 1] === '"') { v += c; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === "," || c === "\n") { rows[rows.length - 1].push(v.replace(/\r/g, "").trim()); v = ""; if (c === "\n") rows.push([]); }
+    else v += c;
+  }
+  rows[rows.length - 1].push(v.replace(/\r/g, "").trim());
+  return rows;
+}
+/* 두세 줄로 나뉜 제목을 한 줄로 합칩니다. 같은 작은 제목이 여러 번 나오면 위 제목을 앞에 붙입니다. */
+function joinHeads(rows, h, nc) {
+  let k = 1; while (k < 4 && rows[h + k] && !(GAME.subHeads || []).some(x => rows[h + k].includes(x))) k++;
+  if (!rows[h + k] || k > 3 || rows[h + k][nc]) return null;
+  const top = rows[h], sub = rows[h + k], mid = rows.slice(h + 1, h + k), out = []; let group = "";
+  for (let i = 0; i < Math.max(top.length, sub.length); i++) {
+    if (top[i]) group = top[i];
+    const s = sub[i] || "", many = s && sub.filter(x => x === s).length > 1;
+    out[i] = !s ? "" : top[i] && top[i].length === 1 && s.length === 1 ? top[i] + mid.map(r => r[i] || "").join("") + s : many ? group + " " + s : s;
+  }
+  return { out, skip: k };
+}
 /* 표를 읽어 캐릭터별 줄로 묶습니다. 이름이 수치의 위, 아래, 같은 줄 중 어디에 있는지 스스로 판단합니다. */
 function parseTab(rows, tab) {
   const h = rows.findIndex(r => r.some(v => GAME.nameHeads.includes(v)));
   if (h < 0) throw new Error("‘" + tab.name + "’ 탭의 구조가 바뀌어서 읽지 못했어요.");
   const nc = rows[h].findIndex(v => GAME.nameHeads.includes(v));
-  const width = Math.max(...rows.map(r => r.length)), below = rows.slice(h + 1);
+  const joined = GAME.site ? joinHeads(rows, h, nc) : null, below = rows.slice(h + 1 + (joined ? joined.skip : 0));
   // 제목이 두 줄로 나뉜 표는 아래쪽 작은 제목을 칸 제목으로 씁니다.
-  const sub = below[0] && !below[0][nc] && (GAME.subHeads || []).some(k => below[0].includes(k)) ? below.shift() : [];
+  const sub = joined ? joined.out : below[0] && !below[0][nc] && (GAME.subHeads || []).some(k => below[0].includes(k)) ? below.shift() : [];
   const cols = [];
   // 제목이 있는 마지막 칸보다 오른쪽에 떨어져 있는 글자는 표가 아니므로 뺍니다.
   let lastHead = nc; rows[h].forEach((v, i) => { if (v || sub[i]) lastHead = i; });
@@ -331,7 +366,7 @@ function parseTab(rows, tab) {
   const lost = cols.filter(i => !rows[h][i] && !sub[i]).length === 1 && tab.lostHead && !cols.some(i => first(rows[h][i]) === tab.lostHead);
   // 숫자만 있는 열은 제목이 빠져서 오므로, GitHub가 모아 둔 제목으로 채웁니다.
   const known = tab === GAME.tabs[0] && sheetId === GAME.sheetId && art.heads || {}, line = t => GAME.site ? t.replace(/\s+/g, " ").trim() : t;
-  const heads = cols.map(i => line((GAME.subNames || {})[sub[i]] || sub[i] || rows[h][i] || known[i] || "") || (lost ? tab.lostHead : "제목 없는 " + (i + 1) + "번째 칸"));
+  const heads = cols.map(i => line(known[i] && !(rows[h][i] || sub[i]) ? known[i] : (GAME.subNames || {})[sub[i]] || sub[i] || rows[h][i] || "") || (lost ? tab.lostHead : "제목 없는 " + (i + 1) + "번째 칸"));
   const body = below.filter(r => r.some(Boolean)).map(r => ({ name: (r[nc] || "").replace(/\s+/g, " ").replace(/^이미지$/, ""), vals: cols.map(i => r[i] || "") }));
   for (const x of body) x.n = x.vals.filter(Boolean).length;
   const few = Math.min(3, cols.length), first1 = GAME.startHead ? heads.findIndex(t => sameHead(t, GAME.startHead)) : -1, notes = [];
@@ -439,7 +474,7 @@ async function refresh(arg) {
   const artReady = refreshArt(GAME);
   try {
     if (GAME.site) await artReady;   // 빠진 제목을 채우려면 먼저 있어야 합니다.
-    const tables = await Promise.all(GAME.tabs.map(t => fetchTab(t, id)));
+    const tables = await Promise.all(GAME.tabs.map(t => readTab(t, id)));
     if (mine !== state) return false;
     const tabs = [], notes = [];
     tables.forEach((rows, i) => {
@@ -481,7 +516,8 @@ async function refreshArt(g) {
       const ok = p => /^pic\/\w+\.\w+$/.test(p); next.pics = {}; next.heads = {};
       for (const [n, p] of Object.entries(got.pics || {})) if (ok(p)) next.pics[n] = p;
       for (const [i, t] of Object.entries(got.heads || {})) if (/^\d+$/.test(i) && typeof t === "string") next.heads[i] = t;
-      next.cover = ok(got.cover) ? got.cover : "";
+      next.cover = ok(got.cover) ? got.cover : ""; next.gids = {};
+      for (const [n, i] of Object.entries(got.gids || {})) if (/^\d+$/.test(i)) next.gids[n] = i;
     }
     if (!Object.keys(next.colors).length || JSON.stringify(next) === JSON.stringify(load("art", null, key))) return;
     try { localStorage.setItem(key + "art", JSON.stringify(next)); } catch (e) {}
