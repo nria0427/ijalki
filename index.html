@@ -40,6 +40,12 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .games{padding:max(28px,env(safe-area-inset-top)) 16px 28px;overflow:auto;height:100%;background:var(--bar)}
 .games h1{font-size:22px;margin:0 0 18px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;max-width:640px}
+.games h2{font-size:17px;margin:28px 0 10px}
+.links{max-width:640px;border:1px solid var(--soft);border-radius:12px;background:#fff;overflow:hidden}
+.links a{display:block;padding:11px 14px;color:inherit;text-decoration:none}
+.links a+a{border-top:1px solid var(--soft)}
+.links strong{display:block;font-size:16px}
+.links small{color:var(--dim);font-size:13px}
 .game{padding:0 0 12px;border:1px solid var(--soft);border-radius:12px;background:#fff;overflow:hidden;text-align:left}
 .game .face{height:auto;aspect-ratio:1;font-size:34px}
 .game .face img{object-fit:cover}
@@ -129,6 +135,12 @@ const GAMES = [{
   roles: ["딜러", "제압", "서포터", "힐러"],
   tints: {}
 }];
+/* 첫 화면 아래의 바로가기. 누르면 휴대폰 브라우저에서 열립니다. */
+const LINKS = [
+  ["https://almanac.basearchio.com/", "알마낙", "호요버스 게임 소식"],
+  ["https://almanac.basearchio.com/goods/", "알마낙 굿즈", "공식 굿즈 찾기"],
+  ["https://almanac.basearchio.com/fan/", "알마낙 팬 창작", "팬이 만든 영상과 그림"]
+];
 let GAME = null, KEY = "";
 
 /* ---------- 저장 ---------- */
@@ -543,7 +555,9 @@ function drawHome() {
       const pic = picture(saved.cover, g.icon, g.id + "|");
       pic.style.background = g.iconBg; pic.style.color = g.iconInk;
       return el("button", { class: "game", onclick: () => { location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
-    })), el("p", { id: "artNote", class: "status art" })));
+    })), el("p", { id: "artNote", class: "status art" }),
+    el("h2", {}, "소식·굿즈 사이트"),
+    el("div", { class: "links" }, ...LINKS.map(([href, name, about]) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, el("strong", {}, name), el("small", {}, about))))));
   drawArtNote();
 }
 function goHome() { if (dlg.open) dlg.close(); location.hash = ""; }
