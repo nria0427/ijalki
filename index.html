@@ -43,12 +43,16 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .reftable .name b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .reftable .info{white-space:pre-line;width:max-content;max-width:min(300px,70vw);margin:auto;word-break:keep-all;overflow-wrap:anywhere}
 .one{display:flex;align-items:center;gap:8px;width:max-content;min-height:36px;margin:-4px 0 4px;padding-right:12px;font-size:14px;cursor:pointer}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#clear{min-height:34px;margin:-4px 0 4px;padding:0 12px;font-size:13px}
+#clear[hidden]{display:none}
 .one input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
 @media (min-width:820px){.pick{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,64px)}.find{max-width:560px}}
 .who{position:relative;padding:0;border:1px solid var(--soft);border-radius:6px;background:var(--paper);overflow:hidden}
 .who[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .who span{display:block;font-size:12px;line-height:1.3;padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who.done>span{background:#12833c;color:#fff;font-weight:600}
 .who b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .face{display:grid;place-items:center;height:56px;font-size:22px;font-weight:700;overflow:hidden;background:var(--bg,var(--paper))}
 .face img{width:100%;height:100%;object-fit:contain;display:block}
@@ -189,6 +193,7 @@ function save(k, v) {
   try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; }
   catch (e) { alert("브라우저 저장 공간이 부족하거나 막혀 있어서 저장하지 못했어요."); return false; }
 }
+let undoPick = null;   // 모두 빼기 직전의 고른 목록
 let user, picked, solo, data, art, sheetId;
 const sheetUrl = () => "https://docs.google.com/spreadsheets/d/" + sheetId + "/htmlview";
 const emptyArt = { colors: {}, fills: {} };
@@ -199,7 +204,7 @@ function useGame(g) {
   GAME = g; KEY = "ijalki:" + g.id + ":";
   user = Object.assign({ checks: {}, notes: {}, images: {} }, load("user", {}));
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
-  solo = load("solo", ""); oldMany();
+  solo = load("solo", ""); undoPick = null; oldMany();
   data = load("sheet2", null);                       // { at, tabs: [{ name, guide, nameHead, heads, chars }] }
   art = Object.assign({}, emptyArt, load("art", {}));   // 시트의 배경색과, 구글이 비워 보내는 칸
   sheetId = load("sheetId", "") || g.sheetId;        // 앱에서 바꾼 시트 주소가 있으면 그것을 씁니다.
@@ -601,8 +606,25 @@ function shown() {
 }
 function toggle(name) {
   if (view.one) { solo = name; save("solo", solo); }
-  else { picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name); save("picked", picked); }
+  else { picked = picked.includes(name) ? picked.filter(x => x !== name) : picked.concat(name); save("picked", picked); undoPick = null; }
   drawPick(); if (view.one) $("pane").scrollTo(0, 0); drawTable();
+}
+/* 고른 캐릭터를 모두 빼고, 다른 캐릭터를 누르기 전까지는 같은 버튼으로 되돌립니다. */
+function clearPick() {
+  if (undoPick) { picked = undoPick; undoPick = null; } else { undoPick = picked; picked = []; }
+  save("picked", picked); drawPick(); $("pane").scrollTo(0, 0); drawTable();
+}
+/* 체크가 다 된 캐릭터는 위 목록의 이름 칸을 초록으로 칠합니다(지금 보고 있는 탭 기준). */
+function isFull(tab, name) {
+  const c = tab && tab.chars && tab.chars.find(v => v.name === name); if (!c) return false;
+  const [n, all] = progress(tab, c).split("/").map(Number); return all > 0 && n === all;
+}
+function markDone() {
+  const tab = data && data.tabs[state.tab]; if (!tab) return;
+  document.querySelectorAll("#pick .who").forEach(b => {
+    const on = isFull(tab, b.dataset.name); b.classList.toggle("done", on);
+    if (on) b.setAttribute("aria-description", "모두 체크함"); else b.removeAttribute("aria-description");
+  });
 }
 /* 예전 방식이 따로 치워 둔 목록이 있으면 고른 목록으로 되돌립니다. */
 function oldMany() {
@@ -622,7 +644,7 @@ function buildShell() {
         el("div", { class: "find" },
           el("input", { class: "fld", type: "search", placeholder: "이름 검색", "aria-label": "캐릭터 이름 검색", oninput: e => { state.q = e.target.value; drawPick(); } }),
           opt("포지션", "role", "role"), opt("속성", "el", "elem")),
-        el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"),
+        el("div", { class: "row" }, el("label", { class: "one" }, el("input", { type: "checkbox", id: "one", checked: !!view.one, onchange: e => { view.one = e.target.checked; saveView(); solo = ""; save("solo", solo); drawPick(); $("pane").scrollTo(0, 0); drawTable(); } }), "한 명만 보기"), el("button", { id: "clear", class: "btn", hidden: true, onclick: clearPick })),
         el("div", { id: "pick", class: "pick", role: "group", "aria-label": "캐릭터 고르기" })),
       el("div", { id: "refbar", class: "find ref", hidden: true },
         el("input", { class: "fld", type: "search", placeholder: "이름·효과 검색", "aria-label": "이름이나 효과 검색", oninput: e => { state.rq = e.target.value; drawTable(); } }),
@@ -652,12 +674,14 @@ function drawPick() {
   const list = t.chars.filter(c => (!q || c.name.toLowerCase().includes(q)) && (!state.role || valueOf(t, c, GAME.roleHead).includes(state.role)) && (!state.el || valueOf(t, c, GAME.elementHead) === state.el));
   box.replaceChildren(...list.map(c => {
     const at = picked.indexOf(c.name), now = shown();
-    const b = el("button", { class: "who", "aria-pressed": String(now.includes(c.name)), onclick: () => toggle(c.name) }, face(c.name), el("span", {}, c.name), at >= 0 ? el("b", {}, String(at + 1)) : null);
+    const b = el("button", { class: "who", "data-name": c.name, "aria-pressed": String(now.includes(c.name)), onclick: () => toggle(c.name) }, face(c.name), el("span", {}, c.name), at >= 0 ? el("b", {}, String(at + 1)) : null);
     b.style.setProperty("--bg", shade(tint(c.name)));
     return b;
   }));
   if (!list.length) box.append(el("span", {}, "없음"));
-  box.scrollLeft = x;
+  box.scrollLeft = x; markDone();
+  const out = $("clear"); out.hidden = !!view.one || !(picked.length || undoPick);
+  out.textContent = undoPick ? "되돌리기" : "모두 빼기 (" + picked.length + "명)";
 }
 /* 지금 몇 번째를 보고 있는지와 전체 수(2/5). 맨 위에서는 화면 위쪽, 맨 아래에서는 화면 아래쪽을 기준으로 삼아 번호를 건너뛰지 않습니다. */
 function showWhere() {
@@ -673,7 +697,7 @@ window.addEventListener("resize", showWhere);
 document.addEventListener("toggle", showWhere, true);
 function drawTable() {
   if (memoBusy()) { tableLate = true; return; }   // 메모를 적는 중에는 자판이 닫히지 않게 나중에 그립니다.
-  tableLate = false; requestAnimationFrame(showWhere);
+  tableLate = false; requestAnimationFrame(showWhere); markDone();
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop;
   if (!data) { pane.replaceChildren(el("p", { class: "empty" }, state.loading ? "" : "아직 불러온 내용이 없어요. 위쪽 ↻ 버튼을 눌러 주세요.")); return; }
   if (refOf()) { drawRef(refOf()); return; }
@@ -725,7 +749,7 @@ function drawTable() {
             const on = user.checks[id] !== v;
             if (on) user.checks[id] = v; else delete user.checks[id];
             if (note) note.remove();
-            e.currentTarget.setAttribute("aria-pressed", String(on)); save("user", user); showCount();
+            e.currentTarget.setAttribute("aria-pressed", String(on)); save("user", user); showCount(); markDone();
           } }, el("span", {}, v, note)));
         }
         tr.append(td);
@@ -1056,14 +1080,13 @@ function openSettings() {
     el("h3", {}, "앱 화면"), el("p", {}, "지금 화면은 " + madeAt() + "에 만든 것이에요. 위쪽의 ↻를 누르면 새 화면과 시트 수치를 함께 받아요. 체크·메모·그림은 지워지지 않아요." + picCount()),
     el("div", { class: "acts" }, 
       el("button", { class: "btn", onclick: () => { dlg.close(); (GAME ? [GAME] : GAMES).forEach(g => getPics(g, true)); if (GAME && refOf()) getRefPics(GAME, refOf(), true); } }, "그림 다시 받기")),
-    ...(GAME ? [el("h3", {}, "고른 캐릭터"), el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => { picked = []; save("picked", picked); solo = ""; save("solo", solo); dlg.close(); drawPick(); drawTable(); } }, "모두 빼기"))] : []),
     el("h3", {}, "백업"), el("p", {}, "체크·메모·등록한 이미지는 이 기기에만 저장돼요. 앱이나 브라우저 데이터를 지우면 사라지니 가끔 백업해 주세요. 모든 게임이 한 파일에 담겨요."),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: backup }, "백업 저장"), el("button", { class: "btn", onclick: () => choose("pickBackup") }, "백업 불러오기")),
     ...(GAME ? [el("h3", {}, "이미지 여러 장 등록"), el("p", {}, "파일 이름을 캐릭터 이름과 같게 해 주세요. 예: 신데렐라.png"),
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => choose("pickMany") }, "이미지 고르기")),
     el("h3", {}, "시트 주소 바꾸기"), el("p", {}, "시트가 새 주소로 옮겨졌을 때 붙여넣으세요. 이 기기에만 적용돼요."), url,
     el("div", { class: "acts" }, el("button", { class: "btn", onclick: () => changeSheet(url.value) }, "이 주소로 바꾸기"),
-      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null)] : [el("p", { style: "margin-top:18px" }, "고른 캐릭터 모두 빼기, 이미지 등록, 시트 주소 바꾸기는 각 게임 화면의 설정에 있어요.")]),
+      sheetId !== GAME.sheetId ? el("button", { class: "btn", onclick: () => changeSheet("spreadsheets/d/" + GAME.sheetId) }, "원래 시트로") : null)] : [el("p", { style: "margin-top:18px" }, "이미지 등록, 시트 주소 바꾸기는 각 게임 화면의 설정에 있어요.")]),
     el("div", { class: "acts", style: "margin-top:20px" }, el("button", { class: "btn", onclick: () => dlg.close() }, "닫기")));
   dlg.showModal();
 }
