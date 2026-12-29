@@ -139,7 +139,9 @@ function parseTab(rows, tab) {
   const nc = rows[h].findIndex(v => GAME.nameHeads.includes(v));
   const width = Math.max(...rows.map(r => r.length)), below = rows.slice(h + 1);
   const cols = [];
-  for (let i = 0; i < width; i++) if (i !== nc && (rows[h][i] || below.some(r => r[i]))) cols.push(i);
+  // 제목이 있는 마지막 칸보다 오른쪽에 떨어져 있는 글자는 표가 아니므로 뺍니다.
+  let lastHead = nc; rows[h].forEach((v, i) => { if (v) lastHead = i; });
+  for (let i = 0; i <= lastHead; i++) if (i !== nc && (rows[h][i] || below.some(r => r[i]))) cols.push(i);
   const first = t => (t || "").split("\n")[0].trim();
   const lost = cols.filter(i => !rows[h][i]).length === 1 && tab.lostHead && !cols.some(i => first(rows[h][i]) === tab.lostHead);
   const heads = cols.map(i => rows[h][i] || (lost ? tab.lostHead : "제목 없는 " + (i + 1) + "번째 칸"));
