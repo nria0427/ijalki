@@ -39,8 +39,22 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .reftable .name{justify-content:center}
 .reftable .name strong:first-child,.reftable .name b+strong{border-top:0}
 .reftable .name{position:relative;min-height:44px;color:inherit}
-.reftable .name[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
-.reftable .name b{position:absolute;top:0;left:0;min-width:22px;padding:1px 5px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
+.reftable .pin{--p:var(--accent)}
+.reftable .pin th,.reftable .pin td{--l:0px;--r:0px;background:color-mix(in srgb,var(--accent) 24%,var(--bg,var(--paper)));box-shadow:inset 0 3px 0 var(--p),inset 0 -3px 0 var(--p),inset var(--l) 0 0 var(--p),inset calc(-1*var(--r)) 0 0 var(--p)}
+.reftable .pin th{--l:3px}
+.reftable .pin td[data-side]{--r:3px}
+.reftable .pin .name>.face{background:transparent}
+.reftable .pin .name{padding:3px 0}
+.reftable .lastpin tr>*{border-bottom:7px solid var(--accent)}
+.reftable .used:not(.pin) th{box-shadow:inset 5px 0 0 #f2b705}
+.reftable .used:not(.pin) .name>.face{background:transparent}
+.tags{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;padding:3px 6px 5px}
+.tag{display:inline-flex;align-items:center;gap:3px;padding:1px 6px 1px 1px;border-radius:10px;background:#f2b705;color:#1d1600;font-size:11px;font-weight:700;line-height:1.3}
+.reftable .name .tag .face{flex:none;width:17px;height:17px;min-height:0;border-radius:50%;font-size:10px}
+.reftable .name .tag .face img{width:17px;height:17px;object-fit:cover}
+#mine[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.reftable .name b svg{width:13px;height:13px;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.reftable .name b{position:absolute;z-index:1;top:0;left:0;display:flex;align-items:center;gap:1px;min-width:22px;padding:1px 6px 1px 3px;background:var(--accent);color:var(--on-accent);font-size:13px;border-radius:0 0 6px 0}
 .reftable .info{white-space:pre-line;width:max-content;max-width:min(300px,70vw);margin:auto;word-break:keep-all;overflow-wrap:anywhere}
 .one{display:flex;align-items:center;gap:8px;width:max-content;min-height:36px;margin:-4px 0 4px;white-space:nowrap;font-size:14px;cursor:pointer}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -882,22 +896,26 @@ function long(v, id) {
   } }, el("span", {}, v.replace(/\n\s*\n/g, "\n")));
   return b;
 }
+function pinMark(n) {
+  const b = el("b", {}); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3.5 3.5h-13L9 10zM12 13.5V21"/></svg>'; b.append(String(n)); return b;
+}
 function drawRef(tab) {
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop, flat = t => t.replace(/\s+/g, " ").trim(), main = data.tabs[0], job = GAME.id + "|#" + tab.name;
   const uses = GAME.refs.find(r => r.name === tab.name).uses, q = (state.rq || "").trim().toLowerCase(), saved = load("pics#" + tab.name, {}), colors = saved.colors || {}, got = saved.got || [], copy = sheetId === GAME.sheetId && (art.refs || {})[tab.name] || {};
   const users = n => shown().filter(p => { const c = main.chars.find(v => v.name === p); return c && valueOf(main, c, uses).split("\n").some(l => { const t = flat(l); return t === n || t.startsWith(n + " (") || t.startsWith(n + "("); }); });
-  const list = tab.items.map(i => ({ i, by: users(i.name) })).filter(({ i, by }) => (!state.mine || by.length) && (!q || (i.name + " " + i.vals.join(" ")).toLowerCase().includes(q)));
-  // 이름을 누른 것은 누른 순서대로 맨 위에 둡니다.
+  // 이름을 누른 것은 누른 순서대로 맨 위에 두고, "고른 캐릭터 것만"에서도 보여 줍니다.
   const pins = load("pins#" + tab.name, []).filter(n => tab.items.some(i => i.name === n)), place = x => { const k = pins.indexOf(x.i.name); return k < 0 ? pins.length : k; };
+  const list = tab.items.map(i => ({ i, by: users(i.name) })).filter(({ i, by }) => (!state.mine || by.length || pins.includes(i.name)) && (!q || (i.name + " " + i.vals.join(" ")).toLowerCase().includes(q)));
   list.sort((a, b) => place(a) - place(b));
   const pin = n => { save("pins#" + tab.name, pins.includes(n) ? pins.filter(x => x !== n) : [...pins, n]); drawTable(); };
   $("mine").setAttribute("aria-pressed", String(!!state.mine));
   const foot = el("div", { class: "guide" }, tab.guide ? folding("유의사항", tab.guide, "guide") : null, el("p", {}, "출처: ", el("a", { href: sheetUrl(), target: "_blank", rel: "noopener" }, GAME.source)));
   if (!list.length) { pane.replaceChildren(el("p", { class: "empty" }, state.mine && !shown().length ? "‘세팅’ 탭에서 캐릭터를 먼저 골라 주세요." : "맞는 것이 없어요."), foot); return; }
   pane.replaceChildren(el("table", { class: "reftable" }, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.head), ...tab.heads.map(h => el("th", { scope: "col" }, h)))),
-    ...list.map(({ i, by }) => {
-      const b = el("tbody", {}, el("tr", {}, el("th", { scope: "row" }, el("button", { class: "name", "aria-pressed": String(pins.includes(i.name)), "aria-label": i.name + " 위에 고정", onclick: () => pin(i.name) }, pins.includes(i.name) ? el("b", {}, String(pins.indexOf(i.name) + 1)) : null, got.includes(i.name) || copy[i.name] ? picture(got.includes(i.name) ? "" : copy[i.name], i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("small", { class: "about" }, by.join(", ")) : null)),
-        ...i.vals.map(v => el("td", {}, long(v, tab.name + "|" + i.name)))));
+    ...list.map(({ i, by }, at) => {
+      const on = pins.includes(i.name), last = on && list[at + 1] && !pins.includes(list[at + 1].i.name);
+      const b = el("tbody", { class: (on ? "pin" : "") + (last ? " lastpin" : "") + (by.length ? " used" : "") }, el("tr", {}, el("th", { scope: "row" }, el("button", { class: "name", "aria-pressed": String(on), "aria-label": i.name + " 위에 고정" + (by.length ? ", 쓰는 캐릭터 " + by.join(", ") : ""), onclick: () => pin(i.name) }, on ? pinMark(pins.indexOf(i.name) + 1) : null, got.includes(i.name) || copy[i.name] ? picture(got.includes(i.name) ? "" : copy[i.name], i.name[0], job + "|" + i.name) : null, el("strong", {}, i.name), by.length ? el("span", { class: "tags" }, ...by.map(n => el("span", { class: "tag" }, face(n), n))) : null)),
+        ...i.vals.map((v, k) => el("td", k === i.vals.length - 1 ? { "data-side": "" } : {}, long(v, tab.name + "|" + i.name)))));
       b.style.setProperty("--bg", shade(colors[i.name] || ""));
       return b;
     })), foot);
