@@ -89,6 +89,8 @@ tbody tr:last-child>*,tbody [data-last]{border-bottom-width:2px}
 .cell>span{display:block;width:max-content;max-width:250px;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}
 summary{padding:9px 0;margin:-6px 0;min-height:24px;color:var(--ink);font-weight:500;cursor:pointer}
 details[open]>summary{margin-bottom:0}
+.memo[open]{width:min(calc(100vw - 136px),600px)}
+.memo textarea{display:block;box-sizing:border-box;width:100%;max-width:560px;min-height:60px;margin:4px 0;padding:8px 10px;border:1px solid var(--soft);border-radius:6px;background:var(--paper);color:var(--ink);font-size:16px;line-height:1.4;resize:none;overflow:hidden}
 .guide p{margin:10px 0 0}
 .info{padding:9px 16px}
 td.note{text-align:left;white-space:normal}
@@ -173,6 +175,7 @@ const emptyArt = { colors: {}, fills: {} };
 let view = Object.assign({ fold: false, small: false, dark: false, open: {} }, load("view", {}, "ijalki:"));   // 시트만 보기, 글자 작게
 let state = {};
 function useGame(g) {
+  if (GAME) flushMemo();
   GAME = g; KEY = "ijalki:" + g.id + ":";
   user = Object.assign({ checks: {}, notes: {}, images: {} }, load("user", {}));
   picked = load("picked", []);                       // 누른 순서대로 담긴 캐릭터 이름
@@ -622,6 +625,8 @@ function drawPick() {
   box.scrollLeft = x;
 }
 function drawTable() {
+  if (memoBusy()) { tableLate = true; return; }   // 메모를 적는 중에는 자판이 닫히지 않게 나중에 그립니다.
+  tableLate = false;
   const pane = $("pane"), x = pane.scrollLeft, y = pane.scrollTop;
   if (!data) { pane.replaceChildren(el("p", { class: "empty" }, state.loading ? "" : "아직 불러온 내용이 없어요. 위쪽 ↻ 버튼을 눌러 주세요.")); return; }
   if (refOf()) { drawRef(refOf()); return; }
@@ -637,16 +642,16 @@ function drawTable() {
     const about = mc ? GAME.aboutHeads.map(h => valueOf(main, mc, h)).filter(Boolean).map(v => v.replace(/\n/g, " ")).join(" · ") : "";
     const has = c ? GAME.noteHeads.filter(h => valueOf(tab, c, h)) : [];
     const extra = c ? GAME.noteHeads.map(h => { const v = valueOf(tab, c, h); return v && GAME.noteHeads.length > 1 ? "[" + h + "]\n" + v : v; }).filter(Boolean).join("\n") : "";
-    const span = Math.max(rows.length, 1) + (extra ? 1 : 0);
+    const span = Math.max(rows.length, 1) + 1;
     const count = el("small", {});
     const showCount = () => { count.textContent = (rows.length ? progress(tab, c) : "") + (user.notes[name] ? " · 메모" : ""); };
     showCount();
     const th = el("th", { scope: "rowgroup", rowSpan: span }, el("button", { class: "name", "aria-label": name + " 메모와 이미지", onclick: () => openChar(name) }, face(name), el("strong", {}, name), about ? el("small", { class: "about" }, about) : null, count));
     const body = el("tbody", {}); body.style.setProperty("--bg", shade(tint(name)));
-    const noteRow = extra ? el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, extra.length > 70 || extra.split("\n").length > 3 ? folding(has.join(" · "), extra, GAME.id + "|" + tab.name + "|" + name) : extra))) : null;
+    const noteRow = el("tr", {}, el("td", { colSpan: show.length, class: "note" }, el("div", {}, !extra ? null : extra.length > 70 || extra.split("\n").length > 3 ? folding(has.join(" · "), extra, GAME.id + "|" + tab.name + "|" + name) : extra, memoBox(name, showCount))));
     if (!rows.length) {
       body.append(el("tr", {}, th, el("td", { colSpan: show.length, class: "none" }, c ? "시트에 아직 내용이 없어요." : "‘" + tab.name + "’ 탭에는 없는 캐릭터예요.")));
-      if (noteRow) body.append(noteRow);
+      body.append(noteRow);
       return body;
     }
     rows.forEach(({ r, i: line }, i) => {
@@ -674,11 +679,34 @@ function drawTable() {
       });
       body.append(tr);
     });
-    if (noteRow) body.append(noteRow);
+    body.append(noteRow);
     return body;
   });
   pane.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, tab.nameHead), ...show.map(j => el("th", { scope: "col" }, tab.heads[j])))), ...bodies), foot);
   pane.scrollLeft = x; pane.scrollTop = y;
+}
+/* 표 안의 메모. 쓴 것이 있으면 펼쳐 두고(접으면 기억), 없으면 "메모 쓰기"로 접어 둡니다. 적는 대로 저장합니다. */
+const memoOpen = new Set(); let memoTimer = 0, tableLate = false;
+function flushMemo() { if (!memoTimer) return; clearTimeout(memoTimer); memoTimer = 0; save("user", user); }
+window.addEventListener("pagehide", flushMemo);
+document.addEventListener("visibilitychange", () => { if (document.hidden) flushMemo(); });
+const memoBusy = () => document.activeElement && document.activeElement.closest && document.activeElement.closest(".memo") && document.activeElement.tagName === "TEXTAREA";
+function memoBox(name, changed) {
+  const id = GAME.id + "|" + name, shut = "memo|" + id, has = () => !!user.notes[name];
+  const title = el("summary", {}, has() ? "메모" : "메모 쓰기"), area = el("textarea", { rows: 2, "aria-label": name + " 메모", placeholder: "예: 치확 부옵 더 파밍하기" });
+  const fit = () => { area.style.height = "auto"; if (area.scrollHeight) area.style.height = area.scrollHeight + 2 + "px"; };
+  area.value = user.notes[name] || "";
+  area.oninput = () => {
+    if (area.value.trim()) user.notes[name] = area.value; else delete user.notes[name];
+    memoOpen.add(id); delete view.open[shut]; title.textContent = has() ? "메모" : "메모 쓰기"; changed(); fit();
+    clearTimeout(memoTimer); memoTimer = setTimeout(flushMemo, 500);
+  };
+  // 적는 동안 미뤄 둔 표 그리기는, 누른 칸이 사라지지 않게 잠시 뒤에 합니다.
+  area.onblur = () => { flushMemo(); setTimeout(() => { if (tableLate && GAME && !memoBusy()) drawTable(); }, 400); };
+  return el("details", { class: "memo", open: has() ? !view.open[shut] : memoOpen.has(id), ontoggle: e => {
+    if (e.target.open) { memoOpen.add(id); delete view.open[shut]; fit(); } else { memoOpen.delete(id); if (has()) view.open[shut] = 1; }
+    saveView();
+  } }, title, area);
 }
 /* 긴 글은 접어 두고, 펼친 것은 기억합니다. */
 function folding(title, text, id) {
@@ -722,7 +750,7 @@ function drawTabs() {
   if (state.tab >= tabs.length) state.tab = 0;
   const ref = refOf(); $("chooser").hidden = !!ref; $("refbar").hidden = !ref;
   $("app").classList.toggle("only", view.fold); $("app").classList.toggle("small", view.small);
-  $("tabs").replaceChildren(...tabs.map((t, i) => el("button", { role: "tab", "aria-selected": String(i === state.tab), onclick: () => { if (state.tab !== i) $("pane").scrollTo(0, 0); state.tab = i; drawTabs(); drawTable(); if (refOf()) getRefPics(GAME, refOf()); } }, t.name)),
+  $("tabs").replaceChildren(...tabs.map((t, i) => el("button", { role: "tab", "aria-selected": String(i === state.tab), onclick: () => { if (memoBusy()) document.activeElement.blur(); if (state.tab !== i) $("pane").scrollTo(0, 0); state.tab = i; drawTabs(); drawTable(); if (refOf()) getRefPics(GAME, refOf()); } }, t.name)),
     el("button", { class: "fold", "aria-pressed": String(view.fold), onclick: () => { view.fold = !view.fold; saveView(); drawTabs(); } }, view.fold ? (ref ? "검색 보기" : "캐릭터 보기") : "시트만 보기"));
 }
 function saveView() { try { localStorage.setItem("ijalki:view", JSON.stringify(view)); } catch (e) {} }
