@@ -47,8 +47,6 @@ h1{font-size:18px;margin:0;margin-right:auto;white-space:nowrap;min-width:0;over
 .links{max-width:640px;border:1px solid var(--soft);border-radius:12px;background:var(--paper);overflow:hidden}
 .links a{display:block;padding:11px 14px;color:inherit;text-decoration:none}
 .links a+a{border-top:1px solid var(--soft)}
-.parts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:640px;margin-top:8px}
-.parts a{display:grid;place-items:center;color:inherit;text-decoration:none}
 .links strong{display:block;font-size:16px}
 .links small{color:var(--dim);font-size:13px}
 .game{padding:0 0 12px;border:1px solid var(--soft);border-radius:12px;background:var(--paper);overflow:hidden;text-align:left}
@@ -145,9 +143,6 @@ const GAMES = [{
 const LINKS = [
   ["https://almanac.basearchio.com/", "알마낙", "버전 달력, 호요버스 게임 소식·굿즈"]
 ];
-/* 명조 이잘키는 아카라이브 위키에 있고, 아카라이브가 앱에서 읽는 것을 막아 두어 속성별 바로가기만 둡니다. */
-const WUWA = "https://arca.live/w/wutheringwaves/%EC%9D%B4%EC%A0%95%EB%8F%84%EB%A9%B4%20%EC%9E%98%ED%82%A4%EC%9B%A0%EB%8B%A4%ED%91%9C";
-const WUWA_PARTS = ["기류", "용융", "응결", "전도", "인멸", "회절"];
 let GAME = null, KEY = "";
 
 /* ---------- 저장 ---------- */
@@ -620,15 +615,12 @@ function drawHome() {
   document.title = "이잘키";
   $("app").className = "";
   $("app").replaceChildren(el("div", { class: "games" }, el("div", { class: "top" }, el("h1", {}, "어떤 게임을 볼까요?"), el("button", { class: "btn", onclick: openSettings }, "설정")),
-    el("div", { class: "cards" }, ...GAMES.map(g => {
+    el("div", { class: "cards" }, ...[...GAMES, WUWA].map(g => {
       const n = load("picked", [], "ijalki:" + g.id + ":").length;
       const pic = picture("", g.icon, g.id + "|");
       pic.style.background = shade(g.iconBg); if (!view.dark) pic.style.color = g.iconInk;
-      return el("button", { class: "game", onclick: () => { location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
+      return el("button", { class: "game", onclick: () => { if (g === WUWA) openWuwa(); else location.hash = g.id; } }, pic, el("strong", {}, g.name), el("small", {}, g === WUWA && n ? "최근 본 캐릭터: " + load("picked", [], "ijalki:ww:")[0].replace("|", " · ") : n ? "고른 캐릭터 " + n + "명" : "캐릭터를 골라 보세요"));
     })), el("p", { id: "artNote", class: "status art" }),
-    el("h2", {}, "명조 이잘키"),
-    el("div", { class: "links" }, el("a", { href: WUWA, target: "_blank", rel: "noopener noreferrer" }, el("strong", {}, "명조"), el("small", {}, "아카라이브 위키에서 열려요"))),
-    el("div", { class: "parts" }, ...WUWA_PARTS.map((n, i) => el("a", { class: "btn", href: WUWA + "#s-" + (i + 1), target: "_blank", rel: "noopener noreferrer", "aria-label": "명조 " + n }, n))),
     el("h2", {}, "게임 소식 사이트"),
     el("div", { class: "links" }, ...LINKS.map(([href, name, about]) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, el("strong", {}, name), el("small", {}, about))))));
   drawArtNote();
@@ -643,6 +635,182 @@ function route() {
   useGame(g); document.title = g.title; buildShell(); drawAll(); refresh();
 }
 function drawAll() { drawStatus(); drawPick(); drawTable(); drawTabs(); }
+
+/* ---------- 명조 (아카라이브 위키) ---------- */
+/* 아카라이브는 다른 사이트가 문서를 읽는 것을 막아 두었습니다. 그래서 안드로이드 앱(1.2부터)이 위키를 직접 열고,
+   아래 함수를 그 화면에 얹어 고른 캐릭터만 보여 줍니다. 이 함수는 위키 화면에서 실행되므로 바깥의 것을 쓰면 안 됩니다. */
+const WUWA = { id: "ww", name: "명조", icon: "명조", iconBg: "#c9b458", iconInk: "#111",
+  url: "https://arca.live/w/wutheringwaves/%EC%9D%B4%EC%A0%95%EB%8F%84%EB%A9%B4%20%EC%9E%98%ED%82%A4%EC%9B%A0%EB%8B%A4%ED%91%9C" };
+function wikiView(opts) {
+  if (window.__ijk) { window.__ijk(opts); return; }
+  window.__ijkOpts = opts;
+  if (window.__ijkWait || !decodeURIComponent(location.pathname).includes("잘키웠다표")) return;
+  window.__ijkWait = true;
+  let n = 0;
+  const timer = setInterval(() => { if (document.readyState !== "loading" && build() || ++n > 300) clearInterval(timer); }, 200);
+  const clean = t => (t || "").replace(/\s+/g, " ").trim();
+  const make = (tag, cls, text, on) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (on) e.addEventListener("click", on); return e; };
+  function build() {
+    const isChar = t => t.rows[0] && t.rows[0].cells.length === 2 && clean(t.rows[0].cells[1].textContent) === "스킬";
+    const tables = [...document.querySelectorAll("table")].filter(isChar);
+    if (tables.length < 5) return false;
+    const heads = [...document.querySelectorAll("h2")].filter(h => /\d+\./.test(h.textContent));
+    const inside = e => tables.filter(t => e.contains(t)).length;
+    const chars = tables.map(t => {
+      let block = t; while (block.parentElement && inside(block.parentElement) === 1 && !block.parentElement.querySelector("h2")) block = block.parentElement;
+      const head = heads.filter(h => h.compareDocumentPosition(t) & 4).pop();
+      return { name: clean(t.rows[0].cells[0].textContent), el: head ? clean(head.textContent.replace(/\[[^\]]*\]\s*$/, "").replace(/^[^.]*\./, "")) : "", block, table: t };
+    });
+    chars.forEach(c => { c.id = c.name + "|" + c.el; c.label = chars.filter(x => x.name === c.name).length > 1 ? c.name + " " + c.el : c.name; });
+    let box = chars[0].block.parentElement; while (inside(box) < tables.length) box = box.parentElement;
+    const time = document.querySelector("article time, time"), edited = time ? clean(time.textContent) : "";
+
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`
+.ijk-path{display:block!important;margin:0!important;padding:0!important;border:0!important;float:none!important;width:auto!important;max-width:none!important;min-height:0!important;height:auto!important;overflow:visible!important;position:static!important;transform:none!important;box-shadow:none!important;background:var(--k-paper)!important}
+.ijk-path>*:not(.ijk-path):not(#ijk){display:none!important}
+:root{--k-ink:#111;--k-dim:#555f66;--k-soft:#cfd6db;--k-bar:#f3f5f6;--k-accent:#0b57d0;--k-paper:#fff;--k-on:#fff}
+:root.ijk-dark{--k-ink:#e8eaed;--k-dim:#a5afb7;--k-soft:#3b444b;--k-bar:#1b2024;--k-accent:#8ab4f8;--k-paper:#121518;--k-on:#0b1a30;color-scheme:dark}
+#ijk{min-height:100vh;color:var(--k-ink);background:var(--k-paper);font:15px/1.45 -apple-system,"Noto Sans KR",sans-serif;text-align:left}
+#ijk .k-bar{background:var(--k-bar);border-bottom:1px solid var(--k-soft);padding:8px 12px}
+#ijk .k-top{display:flex;align-items:center;gap:8px}
+#ijk .k-title{font-size:18px;font-weight:700;margin-right:auto;white-space:nowrap}
+#ijk .k-btn,#ijk .k-fld{box-sizing:border-box;min-height:44px;margin:0;padding:6px 12px;border:1px solid var(--k-soft);border-radius:6px;background:var(--k-paper);color:var(--k-ink);font:inherit;font-size:15px;line-height:1.3;width:auto;height:auto;box-shadow:none}
+#ijk .k-find{display:grid;grid-template-columns:1.2fr 1fr;gap:6px;margin:8px 0}
+#ijk .k-find>*{min-width:0;width:100%;font-size:16px}
+#ijk .k-note{margin:4px 0 0;font-size:13px;color:var(--k-dim)}
+#ijk .k-pick{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:64px;justify-content:start;gap:6px;overflow-x:auto;padding:2px 2px 6px}
+#ijk .k-who{position:relative;box-sizing:border-box;padding:0;margin:0;border:1px solid var(--k-soft);border-radius:6px;background:var(--k-paper);color:var(--k-ink);overflow:hidden;font:inherit}
+#ijk .k-who[aria-pressed=true]{border-color:var(--k-accent);box-shadow:0 0 0 2px var(--k-accent)}
+#ijk .k-face{display:grid;place-items:center;height:56px;font-size:22px;font-weight:700;overflow:hidden;background:var(--k-bar)}
+#ijk .k-face img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+#ijk .k-name{display:block;font-size:12px;line-height:1.3;padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#ijk.k-fold .k-find,#ijk.k-fold .k-pick,#ijk.k-fold .k-note{display:none}
+#ijk .k-pane{padding:12px}
+#ijk .k-empty,#ijk .k-foot{color:var(--k-dim);font-size:14px;margin:0;padding:12px 4px}
+#ijk .k-foot{font-size:13px}
+#ijk .k-one{max-width:560px;margin:0 auto 18px}
+#ijk .k-one>.k-block{float:none!important;width:auto!important;max-width:none!important;margin:0!important;display:block!important}
+#ijk .k-one table{max-width:100%!important}
+#ijk .k-count{display:flex;justify-content:flex-end;gap:8px;align-items:center;font-size:13px;color:var(--k-dim)}
+#ijk .k-count .k-btn{min-height:36px;font-size:13px}
+#ijk td.k-can{cursor:pointer;position:relative}
+#ijk td.k-on{padding-left:24px!important;padding-right:24px!important;box-shadow:inset 0 0 0 100vmax rgba(18,131,60,.2)}
+#ijk td.k-on::before{content:"✓";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:4px;background:#12833c;color:#fff;font:700 13px/18px sans-serif;text-align:center}
+#ijk .k-old{display:block;margin-top:4px;padding:2px 6px;border-radius:4px;background:#fdf0d2;color:#5f3d00;font-size:12px}
+`);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    for (let p = box; p && p !== document.documentElement; p = p.parentElement) p.classList.add("ijk-path");
+
+    let state = { picked: [], checks: {}, at: 0 }, q = "", el = "", fold = false;
+    const take = s => { if (s && s.at >= state.at && Array.isArray(s.picked)) state = { picked: s.picked.filter(x => chars.some(c => c.id === x)).slice(0, 1), checks: Object.assign({}, s.checks), at: s.at }; };
+    try { take(JSON.parse(localStorage.getItem("ijalki:ww"))); } catch (e) {}
+    const save = () => { state.at = Date.now(); try { localStorage.setItem("ijalki:ww", JSON.stringify(state)); } catch (e) {} };
+    window.__ijkState = () => JSON.stringify(state);
+
+    const root = make("div"), bar = make("div", "k-bar"), top = make("div", "k-top"), find = make("div", "k-find"), pick = make("div", "k-pick"), pane = make("div", "k-pane"); root.id = "ijk";
+    const foldBtn = make("button", "k-btn", "접기", () => { fold = !fold; root.classList.toggle("k-fold", fold); foldBtn.textContent = fold ? "캐릭터" : "접기"; });
+    top.append(make("button", "k-btn", "← 게임", () => { location.href = window.__ijkOpts.home; }), make("span", "k-title", "명조 이잘키"), foldBtn);
+    const search = make("input", "k-fld"); search.type = "search"; search.placeholder = "이름 검색"; search.setAttribute("aria-label", "캐릭터 이름 검색"); search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); drawPick(); });
+    const sel = make("select", "k-fld"); sel.setAttribute("aria-label", "속성");
+    ["", ...new Set(chars.map(c => c.el).filter(Boolean))].forEach(v => { const o = make("option", "", v || "속성"); o.value = v; sel.append(o); });
+    sel.addEventListener("change", () => { el = sel.value; drawPick(); });
+    find.append(search, sel); bar.append(top, make("p", "k-note", edited ? "위키를 고친 때: " + edited : ""), find, pick); root.append(bar, pane); box.prepend(root);
+
+    // 늦게 불러오는 그림은 진짜 주소가 다른 속성에 들어 있을 수 있습니다.
+    const real = img => { const ok = v => /^(https?:)?\/\/\S+\.(png|jpe?g|webp|avif|gif)/i.test(v || ""); return ok(img.getAttribute("src")) ? img.src : ([...img.attributes].map(a => a.value).find(ok) || ""); };
+    chars.forEach(c => {
+      c.block.classList.add("k-block");
+      const imgs = [...c.table.querySelectorAll("img")]; c.pic = imgs.map(real).find(Boolean) || "";
+      let info = null; c.cells = [];
+      for (const td of c.table.querySelectorAll("td,th")) {
+        if (td.querySelector("table")) continue;
+        const t = clean(td.textContent), row = td.parentElement, tb = td.closest("table");
+        if (row === c.table.rows[0] || !t) continue;
+        if (td.querySelector("strong,b") || td.tagName === "TH") { info = t; continue; }
+        const above = row.rowIndex > 0 && tb.rows[row.rowIndex - 1].cells[td.cellIndex];
+        if (/^[\d\s]{5,}$/.test(t) || info === "참고사항" || above && /에너지 소모/.test(above.textContent) && tb.rows[0].cells.length > 1 && row.cells.length === tb.rows[0].cells.length) continue;
+        td.classList.add("k-can"); td.setAttribute("role", "button"); td.tabIndex = 0;
+        const cell = { td, text: t, key: c.id + "|" + c.cells.length }; c.cells.push(cell);
+        const flip = e => { e.preventDefault(); e.stopPropagation(); if (state.checks[cell.key] === t) delete state.checks[cell.key]; else state.checks[cell.key] = t; save(); mark(c); };
+        td.addEventListener("click", flip, true); td.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") flip(e); });
+      }
+      const one = make("div", "k-one"), line = make("div", "k-count"); c.count = make("span");
+      line.append(c.count); one.append(line); c.one = one;
+    });
+    function mark(c) {
+      c.cells.forEach(x => {
+        const old = state.checks[x.key], on = old === x.text; x.td.classList.toggle("k-on", on); x.td.setAttribute("aria-pressed", String(on));
+        const was = x.td.querySelector(".k-old"); if (was) was.remove();
+        if (old && !on) x.td.append(make("span", "k-old", "위키가 바뀜. 이전: " + old));
+      });
+      c.count.textContent = c.label + " · " + c.cells.filter(x => state.checks[x.key] === x.text).length + "/" + c.cells.length;
+    }
+    function toggle(c) { state.picked = state.picked[0] === c.id ? [] : [c.id]; save(); drawPick(); drawPane(); }
+    function drawPick() {
+      const x = pick.scrollLeft;
+      pick.replaceChildren(...chars.filter(c => (!q || c.label.toLowerCase().includes(q)) && (!el || c.el === el)).map(c => {
+        const at = state.picked.indexOf(c.id), b = make("button", "k-who", "", () => toggle(c)), f = make("div", "k-face", c.name[0]);
+        b.setAttribute("aria-pressed", String(at >= 0));
+        if (c.pic) { const i = make("img"); i.alt = ""; i.addEventListener("load", () => f.replaceChildren(i)); i.src = c.pic; }
+        b.append(f, make("span", "k-name", c.label));
+        return b;
+      }));
+      pick.scrollLeft = x;
+    }
+    function drawPane() {
+      const list = state.picked.map(id => chars.find(c => c.id === id)).filter(Boolean);
+      list.forEach(c => {
+        if (c.block.parentElement !== c.one) c.one.append(c.block);
+        c.table.querySelectorAll("img").forEach(i => { const r = real(i); if (r && i.src !== r && !/^(https?:)?\/\/\S+\.(png|jpe?g|webp|avif|gif)/i.test(i.getAttribute("src") || "")) i.src = r; });
+        mark(c);
+      });
+      const foot = make("p", "k-foot", "출처: 아카라이브 명조 채널 위키 ‘이정도면 잘키웠다표’ (CC BY-SA 4.0). 칸을 누르면 체크돼요.");
+      pane.replaceChildren(...(list.length ? list.map(c => c.one) : [make("p", "k-empty", "위에서 캐릭터를 누르면 그 캐릭터의 이잘키만 여기에 나와요.")]), foot);
+      paint();
+    }
+    /* 다크모드: 밝은 칸만 어둡게, 그 안의 어두운 글자만 밝게 바꿉니다. 바꾼 것은 기억해 두었다가 되돌립니다. */
+    let painted = [];
+    function paint() {
+      painted.forEach(([e, k, v]) => { e.style.setProperty(k, v); }); painted = [];
+      if (!window.__ijkOpts.dark) return;
+      const rgb = c => { const m = (c || "").match(/[\d.]+/g); return m && !(m.length > 3 && +m[3] === 0) ? m.slice(0, 3).map(Number) : null; }, lum = c => (c[0] * .299 + c[1] * .587 + c[2] * .114) / 255;
+      const set = (e, k, v) => { painted.push([e, k, e.style.getPropertyValue(k)]); e.style.setProperty(k, v, "important"); };
+      const jobs = [];
+      pane.querySelectorAll(".k-block").forEach(b => [b, ...b.querySelectorAll("*")].forEach(e => {
+        const s = getComputedStyle(e), bg = rgb(s.backgroundColor), ink = rgb(s.color);
+        let p = e, under = null; while (p && p !== pane && !(under = rgb(getComputedStyle(p).backgroundColor))) p = p.parentElement;
+        const light = !under || lum(under) > .8;
+        if (under && lum(under) > .45 && !light && ink && lum(ink) < .3) jobs.push([e, "color", "#111"]);
+        if (bg && lum(bg) > .8) jobs.push([e, "background-color", "#181d21"]);
+        if (light && ink && lum(ink) < .3) jobs.push([e, "color", "#e8eaed"]); else if (light && ink && ink[2] > 150 && lum(ink) < .55) jobs.push([e, "color", "#8ab4f8"]);
+      }));
+      jobs.forEach(j => set(...j));
+    }
+    window.__ijk = o => { window.__ijkOpts = o; take(o.state); document.documentElement.classList.toggle("ijk-dark", !!o.dark); drawPick(); drawPane(); };
+    window.__ijk(window.__ijkOpts); window.scrollTo(0, 0);
+    return true;
+  }
+}
+function wuwaState() { const k = "ijalki:ww:"; return { picked: load("picked", [], k), checks: load("user", {}, k).checks || {}, at: load("at", 0, k) }; }
+function openWuwa() {
+  if (window.IjalkiApp && window.IjalkiApp.openWiki) {
+    window.IjalkiApp.openWiki(WUWA.url, "(" + wikiView + ")(" + JSON.stringify({ home: location.origin + location.pathname, dark: !!view.dark, state: wuwaState() }) + ")");
+  } else if (window.IjalkiApp) alert("명조를 앱 안에서 보려면 새 앱(1.2)을 설치해 주세요.");
+  else if (confirm("명조는 이잘키 앱에서만 안에서 볼 수 있어요. 브라우저에서는 위키를 바로 열까요?")) window.open(WUWA.url, "_blank", "noopener");
+}
+/* 앱이 명조 화면을 닫을 때 고른 캐릭터와 체크를 돌려줍니다. 그래야 백업에도 담깁니다. */
+window.ijalkiWiki = text => {
+  try {
+    const s = JSON.parse(text), k = "ijalki:ww:", checks = {};
+    if (!s || !Array.isArray(s.picked) || !(s.at > 0)) return;
+    for (const [a, b] of Object.entries(s.checks || {})) if (typeof b === "string") checks[a] = b;
+    localStorage.setItem(k + "user", JSON.stringify({ checks, notes: {}, images: {} }));
+    localStorage.setItem(k + "picked", JSON.stringify(s.picked.filter(x => typeof x === "string")));
+    localStorage.setItem(k + "at", JSON.stringify(s.at));
+  } catch (e) {}
+  if (!GAME) drawHome();
+};
 
 /* ---------- 메모·설정 창 ---------- */
 function openChar(name) {
@@ -735,7 +903,7 @@ $("pickMany").onchange = async e => {
 };
 function backup() {
   const games = {};
-  for (const g of GAMES) { const k = "ijalki:" + g.id + ":"; games[g.id] = { user: load("user", {}, k), picked: load("picked", [], k) }; }
+  for (const g of [...GAMES, WUWA]) { const k = "ijalki:" + g.id + ":"; games[g.id] = { user: load("user", {}, k), picked: load("picked", [], k) }; }
   const text = JSON.stringify({ app: "ijalki", games });
   // 안드로이드 앱에서는 휴대폰의 저장 창을 엽니다.
   if (window.IjalkiApp) { window.IjalkiApp.saveBackup(text); return; }
@@ -747,7 +915,7 @@ $("pickBackup").onchange = async e => {
   try {
     const b = JSON.parse(await f.text());
     const games = b.games || { [b.game]: { user: b.user, picked: b.picked } };   // 예전 백업은 게임이 하나뿐입니다.
-    const list = b.app === "ijalki" ? GAMES.filter(g => games[g.id] && games[g.id].user) : [];
+    const list = b.app === "ijalki" ? [...GAMES, WUWA].filter(g => games[g.id] && games[g.id].user) : [];
     if (!list.length) throw 0;
     if (!confirm(list.map(g => g.name).join(", ") + "의 체크·메모·이미지를 백업 내용으로 바꿀까요?")) return;
     for (const g of list) {
@@ -756,6 +924,7 @@ $("pickBackup").onchange = async e => {
       for (const k in next.images) if (!/^data:image\//.test(next.images[k])) delete next.images[k];
       localStorage.setItem("ijalki:" + g.id + ":user", JSON.stringify(next));
       localStorage.setItem("ijalki:" + g.id + ":picked", JSON.stringify((from.picked || []).filter(x => typeof x === "string")));
+      if (g === WUWA) localStorage.setItem("ijalki:ww:at", JSON.stringify(Date.now()));
     }
     route();
   } catch (err) { alert("이잘키 백업 파일이 아니거나 파일이 손상됐어요."); }
